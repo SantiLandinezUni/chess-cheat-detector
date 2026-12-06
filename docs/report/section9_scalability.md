@@ -28,7 +28,7 @@ There are no permanent services: no HDFS, no YARN, no database server. Everythin
 
 ## 9.2 Processing a full month
 
-A monthly dump arrives as one `.pgn.zst` file of about 28 GB <!-- source: chapter 8, Table X (docs/validation_results/data_at_scale_by_month.csv) -->. Hadoop cannot split a zstd stream, so Spark could only read it with a single task. Decompressed, a month is 194 to 206 GB of PGN <!-- source: computed, sum of "chunk N: … GB decompressed" in logs/parse-chunked-28226.out, -28559.out, -28560.out (decimal GB × 10⁹ ÷ 1024³) -->, too much to store next to the lake.
+A monthly dump arrives as one `.pgn.zst` file of about 28 GB <!-- source: chapter 8, Table X (docs/validation_results/data_at_scale_by_month.csv) -->. Hadoop cannot split a zstd stream, so Spark could only read it with a single task. Decompressed, a month is 194 to 206 GB of PGN <!-- source: computed, sum of "chunk N: … GB decompressed" in logs/parse-chunked-28226.out, -28559.out, -28560.out (decimal GB × 10⁹ ÷ 1024³) -->, and we did not want to keep about 200 GB of text per month on the shared home without the admins' answer on storage; decompressing chunk by chunk to the node's fast local disk also avoids reading the whole month over the network.
 
 `parse_chunked.sbatch` therefore streams the dump through `zstd -dc` onto the node's `/scratch` in chunks of 20 × 10⁹ bytes (18.6 GB), each cut at a game boundary <!-- source: src/ingestion/parse_chunked.py (chunk_bytes = chunk_gb × 1e9); config/cluster.yaml (chunk_gb: 20) -->. Spark parses one chunk at a time on all 64 cores into a staging copy of the month, and each chunk is deleted before the next is decompressed <!-- source: cluster/README.md (Parsing a full month) -->. Decompressing a chunk takes 30–32 s; parsing it takes 458–584 s <!-- source: "decompressed in … s" and "end: read and parse" lines in logs/parse-chunked-28226.out, -28559.out, -28560.out -->. At the end the month is swapped into the lake and `restricted/identity` is rebuilt once from all months. If the job fails, the lake keeps that month's previous data. Since the fix in section 9.5, the job also compacts the month before the swap. Table X gives the three production runs.
 
@@ -40,7 +40,7 @@ A monthly dump arrives as one `.pgn.zst` file of about 28 GB <!-- source: chapte
 | Sep 2026 | 28559 | haskell | 11 | 6,549 | 1,104 | 2:07:34 | 110.2 | 199.0 |
 | Oct 2026 | 28226 | fortran | 12 | 6,623 | 691 | 2:01:56 | 123.2 | 203.1 |
 
-Every month took just over two hours; October's parse step handled about 14,400 games per second <!-- source: computed, 95,395,628 games (chapter 8) ÷ 6,623 s -->. Peak `/scratch` use stayed far below the decompressed month: one chunk is 18.6 GB, and most of the rest is Spark's temporary shuffle and spill files, which also go to `/scratch`.
+Each month took about two to two and a half hours; October's parse step handled about 14,400 games per second <!-- source: computed, 95,395,628 games (chapter 8) ÷ 6,623 s -->. Peak `/scratch` use stayed far below the decompressed month: one chunk is 18.6 GB, and most of the rest is Spark's temporary shuffle and spill files, which also go to `/scratch`.
 
 The nodes are not equal. August, on julia, took about 25 minutes longer than September on haskell, for a similar number of games <!-- source: computed from Table X (parse step 8,117 − 6,549 s) -->. Parsing the first chunk took 584.3 s on julia, 473.6 s on haskell and 458.5 s on fortran <!-- source: first "end: read and parse" line in logs/parse-chunked-28560.out, -28559.out, -28226.out -->. Runtimes are therefore only comparable on the same node, which matters in section 9.4.
 
@@ -149,7 +149,7 @@ The overall CPU efficiency of 0.197 (CPU time used ÷ core-hours allocated) look
 ## 9.7 Limitations
 
 - **The 128-core stall is unexplained.** Parsing scaled to 128 cores, but the write stalled twice, on two nodes. Until a thread dump shows where, 64 cores is our proven limit.
-- **One node only.** The 128-CPU cap never let us test Spark across several nodes.
+- **One node only.** We chose a single node (section 9.1) and never tested Spark across several nodes, so how the pipeline behaves beyond one node is untested.
 - **The lake lives on the network home.** Every lake read and write goes over NFS, shared with all other users, so its speed was not ours to control.
 - **No confirmed storage location.** The admins have not confirmed where large data should live, so the 111 GB lake and the dumps sit in a home folder <!-- source: cluster/README.md (Storage) -->. Production would need agreed, backed-up storage.
 - **Accounting covers one account and is partly unreliable.** Only the one cluster account's jobs are counted, and the full-month parse's CPU time is under-reported (section 9.6).
