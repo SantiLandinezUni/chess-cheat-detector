@@ -1,0 +1,13 @@
+model_version,model,time_class,tier,p_min,p_max,n_test,share_of_test,n_positive,observed_positive_rate,mean_predicted
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,bullet,low,0.0,0.01,5986,0.848356,53,0.008854,0.005528
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,bullet,elevated,0.01,0.03,821,0.116355,11,0.013398,0.020713
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,bullet,high,0.03,0.1,185,0.026219,9,0.048649,0.059406
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,bullet,very high,0.1,1.0,64,0.00907,16,0.25,0.393485
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,blitz,low,0.0,0.01,9777,0.726752,52,0.005319,0.003168
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,blitz,elevated,0.01,0.03,3460,0.257192,61,0.01763,0.016997
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,blitz,high,0.03,0.1,126,0.009366,17,0.134921,0.092252
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,blitz,very high,0.1,1.0,90,0.00669,47,0.522222,0.539295
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,rapid,low,0.0,0.01,6576,0.659777,27,0.004106,0.003021
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,rapid,elevated,0.01,0.03,2635,0.264372,49,0.018596,0.01838
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,rapid,high,0.03,0.1,410,0.041136,22,0.053659,0.069907
+d-baseline-v1,hgb_undersampled_1to5 + isotonic,rapid,very high,0.1,1.0,346,0.034715,95,0.274566,0.393804

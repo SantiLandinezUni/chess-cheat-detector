@@ -11,6 +11,8 @@ requests>=2.31
 confluent-kafka>=2.10,<3
 psycopg2-binary>=2.9
 matplotlib>=3.8
+# Workstream D model and evaluation (src/model/train.py)
+scikit-learn>=1.4,<2
 jupyter
 # Tests (run on the login node: PYTHONPATH=. pytest tests)
 pytest>=8

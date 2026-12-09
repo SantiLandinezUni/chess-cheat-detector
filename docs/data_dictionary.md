@@ -21,6 +21,7 @@ This file is the single source of truth for every dataset in the project. Code m
 | L12–L13 | Provisional scorer baselines (now an option), live game scores (Part 2) | Parquet | `src/streaming/baselines_provisional.py`, `src/streaming/scorer.py` | `data/lake/{baselines_provisional,scores/live_game}` |
 | K1 | Kafka topic `lichess.moves` | JSON messages | `replay_producer.py` (lake replay); live producer later | Kafka broker inside a Slurm job (`cluster/kafka_job.sh`) |
 | K2 | Kafka topic `lichess.scores` | JSON messages | `src/streaming/scorer.py` | same broker |
+| M1–M4 | Model evaluation results (Part 2, workstream D) | CSV | `src/model/train.py` | `docs/validation_results/model_{results,feature_families,generalisation,tiers}.csv` |
 
 **PostgreSQL schemas:** `core` (analytical, pseudonymized), `ref` (reference, SQL-generated), `restricted` 🔒 (usernames, raw API responses; access limited to the label pipeline).
 
@@ -558,3 +559,66 @@ The score is a heuristic ranking for "high risk" games, not a probability and no
 | Months | those of the `cluster/features.sbatch` run (job 36567: 2026-10) | those of the run (2026-10, 13 Nov 2026) |
 
 The scorer's own population matches both: the replay producer sends no BOT games, no 0-move games and (by default) no correspondence; a correspondence game from another producer finds no baseline cell and gets a null `risk_score`. On the tables of 23 Nov (L10) and 13 Nov (L12), both for 2026-10: the same 170 usable cells (band × time class × feature, `n ≥ 30`) with identical `n`; `p50` differs by at most 0.0022 and the robust scale by at most 0.47% (approximate percentiles over float vs double values). Score comparison on the same 60,000 games (run `29064-nopacing-c1` on L12 vs `37995-nopacing-c1` on L10, `docs/validation_results/scorer_baselines_comparison.csv`): Pearson r = 0.999999 over 115,620 scored player-games, mean |Δ risk_score| 0.00006 (max 0.0037), no change of risk tier (unscored / < 1.0 / ≥ 1.0, the dashboard's `high_risk_threshold`), top-1% overlap 100% per player-game and per game.
+
+---
+
+## 11. Model evaluation outputs (Part 2, workstream D, `src/model/train.py`)
+
+*Numbered 11 because §10 (serving schema) is on `mohamed/serving-v2-fixes`.* Small aggregate CSVs in `docs/validation_results/`, rewritten by every run (one srun job, about 4–5 minutes on 8 CPUs). **No player-level score or id is written anywhere**; predictions exist only in the job's memory. Inputs: `lake/labels` (workstream C), L9 and L11, filtered to the labelled players.
+
+**Rows modelled:** one per (`player_id`, `time_class`) with ≥ 5 games (the rows of L11), `time_class` ∈ bullet, blitz, rapid (the other classes have fewer than 30 random positives); label = the player's account-level label, `unknown` dropped. **Split by player** (seed 42): 30% of the `random` players (stratified by label) = test; 20% of the remaining `random` players = validation (model choice, calibration); training = the other `random` players + all `high_anomaly` players. Test and validation contain `random` players only, so their prevalence is the population's. `setting = mixed_test_optimistic` uses a second split (30% of all labelled players held out, stratified by source × label) whose test set includes `high_anomaly` players; it is reported only to show how much that inflates the metrics.
+
+**Feature sets** (`feature_set`): `timing+anomaly` (main): the L9 `avg_*`/`sd_*` timing features (not ACPL), `avg_games_per_session`, `avg_session_move_time_cv`, `mean_elo`, `band_id`, the L11 timing z-scores, `anomaly_score`, `anomaly_pct`; `+iforest` adds the Isolation Forest score; `relative_only`: L11 z-scores, `anomaly_*` and `band_id`; `timing`, `engine` (`avg_acpl`, `sd_acpl`, `z_avg_acpl`, `mean_elo`, `band_id`), `timing+engine`: feature families; `anomaly_score`: ranking by L11 `anomaly_score`, no training. **Never model features** (label leakage: closed accounts stop playing; Lichess analyses games of reported players): `first_game_at`, `last_game_at`, `n_games`, `total_moves`, `n_sessions`, `n_multi_game_sessions`, `n_games_with_evals`. Two of them are measured as diagnostics: `diag_activity` (`n_games`, `total_moves`, `n_sessions`, `n_multi_game_sessions`, active days) and `diag_eval_availability` (`n_games_with_evals`, their share of `n_games`).
+
+**Models** (`model`): `rank_anomaly_score`; `logreg` (median imputation, standardisation, logistic regression, `class_weight=balanced`); `hgb` (HistGradientBoosting, `class_weight=balanced`, learning rate 0.05, 300 iterations, `min_samples_leaf` 40, L2 1.0); `hgb_unweighted`; `hgb_undersampled_1to1`, `hgb_undersampled_1to5` (no class weights; every training positive and 1 or 5 random negatives per positive); `isolation_forest` (300 trees on the `timing` features, fitted on the `random` training players only, score = −decision function); `hgb+iforest`.
+
+### M1 — `model_results.csv` (read by the dashboard as `serving.model_results`)
+
+Grain: one row per (`setting`, `train_time_class`, `time_class`, `feature_set`, `model`, `metric`).
+
+| Column | Type | NN | Description |
+|---|---|---|---|
+| `model_version` | string | ✓ | `d-baseline-v1` |
+| `setting` | string | ✓ | `random_test` (main) or `mixed_test_optimistic` |
+| `train_time_class`, `time_class` | string | ✓ | time class trained on and tested on (equal here; see M3 for cross-class) |
+| `feature_set` | string | ✓ | see above |
+| `model` | string | ✓ | see above; for `metric = brier`: `<best model> (uncalibrated)` or `(isotonic)` |
+| `n_test`, `n_test_positive` | int | ✓ | test rows and positives |
+| `metric` | string | ✓ | `pr_auc` (average precision), `prevalence` (= no-skill PR-AUC), `precision_at_top_1pct`, `precision_at_top_100`, `recall_at_precision_0.10`, `recall_at_precision_0.25`, `brier`. Never accuracy |
+| `value` | double | ✓ | |
+| `ci_low`, `ci_high` | double | | bootstrap 95% CI (1,000 resamples of the test rows), `pr_auc` only |
+
+### M2 — `model_feature_families.csv`
+
+Grain: one row per (`time_class`, `feature_family`, `model`). Rows with eval features (`avg_acpl` not null) in both training and test; the subset's prevalence differs from M1 because players with evals are more often flagged.
+
+| Column | Type | NN | Description |
+|---|---|---|---|
+| `model_version`, `time_class`, `model` | string | ✓ | `model` ∈ `logreg`, `hgb` |
+| `feature_family` | string | ✓ | `timing`, `engine`, `timing+engine` |
+| `n_train`, `n_train_positive`, `n_test`, `n_test_positive` | int | ✓ | |
+| `prevalence`, `pr_auc`, `pr_auc_ci_low`, `pr_auc_ci_high`, `precision_at_top_100` | double | ✓ | as in M1 |
+
+### M3 — `model_generalisation.csv`
+
+Grain: one row per (`train_time_class`, `test_time_class`, `feature_set`, `model`). A model trained on blitz is tested on the `random` test players' bullet and rapid rows (no player in both training and test), next to the in-class model on the same test rows.
+
+| Column | Type | NN | Description |
+|---|---|---|---|
+| `model_version`, `train_time_class`, `test_time_class`, `feature_set`, `model` | string | ✓ | `feature_set` ∈ `timing+anomaly`, `relative_only` |
+| `n_test`, `n_test_positive` | int | ✓ | |
+| `prevalence`, `pr_auc`, `pr_auc_ci_low`, `pr_auc_ci_high`, `precision_at_top_100` | double | ✓ | as in M1 |
+
+### M4 — `model_tiers.csv`
+
+Grain: one row per (`time_class`, `tier`). The best model on validation PR-AUC (mean over the time classes), calibrated with isotonic regression on the validation players, applied to the test players.
+
+| Column | Type | NN | Description |
+|---|---|---|---|
+| `model_version`, `model`, `time_class` | string | ✓ | |
+| `tier` | string | ✓ | `low` (p < 0.01), `elevated` (0.01–0.03), `high` (0.03–0.10), `very high` (≥ 0.10) on the calibrated probability |
+| `p_min`, `p_max` | double | ✓ | tier bounds |
+| `n_test`, `n_positive` | int | ✓ | test players in the tier (one row per player within a time class) and flagged players among them; read `observed_positive_rate` together with these counts, since the top tiers can be small |
+| `share_of_test`, `observed_positive_rate`, `mean_predicted` | double | | observed share flagged vs mean calibrated probability; null for an empty tier |
+
+A tier is a "high risk" ranking for review, never a finding that a player cheated. Figures: `docs/figures/11_model_pr_curves.png` (PR curves, random test players) and `12_model_reliability.png` (reliability after calibration).
