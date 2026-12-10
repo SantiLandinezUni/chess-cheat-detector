@@ -8,7 +8,7 @@ Part 1 proved the pipeline on a sample of 124,913 games <!-- source: docs/figure
 
 We used the monthly dumps of standard rated games for August, September and October 2026. Each dump was downloaded once to the cluster, accepted only if its SHA-256 matched the checksum Lichess publishes <!-- source: cluster/download.sbatch -->, and parsed in chunks into the Parquet lake (chapter 9). Table X gives the volumes per month.
 
-*Table X. Volumes processed per month (GB = 1024³ bytes)*
+*Table X. Volumes processed per month (GB = 1024³ bytes; totals are computed from unrounded values)*
 
 | Month | Compressed dump (GB) <!-- source: logs/download-28558.out, logs/download-28557.out, logs/download-28176.out (remote size in bytes) --> | Games <!-- source: docs/validation_results/data_at_scale_by_month.csv (games) --> | Moves <!-- source: docs/validation_results/data_at_scale_by_month.csv (moves, from the DQ reports) --> | Players <!-- source: docs/validation_results/data_at_scale_by_month.csv (players; footers of restricted/identity_by_month and restricted/identity) --> | Moves per game <!-- source: computed, moves / games, docs/validation_results/data_at_scale_by_month.csv --> |
 |---|---|---|---|---|---|
