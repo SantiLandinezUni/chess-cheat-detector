@@ -1,0 +1,79 @@
+{
+  "file": "game_baselines_2026-10.parquet",
+  "source": "lake/baselines (data dictionary L10), rows with level = game",
+  "months": [
+    "2026-10"
+  ],
+  "rows": 738,
+  "sha256": "76319bc1275dcca93d0d0d16c9b4fadcd2af594186d6fd3b6fa76afaeccb40de",
+  "columns": {
+    "level": "string",
+    "band_id": "int16",
+    "time_class": "string",
+    "feature": "string",
+    "n": "int64",
+    "mean": "double",
+    "sd": "double",
+    "p01": "double",
+    "p05": "double",
+    "p10": "double",
+    "p25": "double",
+    "p50": "double",
+    "p75": "double",
+    "p90": "double",
+    "p95": "double",
+    "p99": "double",
+    "computed_at": "timestamp[ns]"
+  },
+  "computed_at": {
+    "min": "2026-11-23 17:13:06.045571",
+    "max": "2026-11-23 17:13:06.045571"
+  },
+  "features": [
+    "acpl",
+    "move_time_cv",
+    "move_time_cv_low_clock",
+    "move_time_mean_low_clock_s",
+    "move_time_mean_s",
+    "move_time_median_s",
+    "move_time_p10_s",
+    "move_time_p90_s",
+    "move_time_sd_s",
+    "n_moves",
+    "share_low_clock",
+    "share_moves_under_2s"
+  ],
+  "time_classes": [
+    "blitz",
+    "bullet",
+    "classical",
+    "correspondence",
+    "rapid",
+    "ultrabullet"
+  ],
+  "band_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "scorer": {
+    "rule_version": "timing-z-v1",
+    "scored_features": [
+      "move_time_cv",
+      "share_moves_under_2s",
+      "move_time_cv_low_clock"
+    ],
+    "min_cell_games": 30,
+    "usable_cells": 170
+  },
+  "exported_at": "2026-12-11T12:41:37Z"
+}

@@ -1,0 +1,87 @@
+{
+  "source": "scores_live_game_2026-10-22.parquet",
+  "run_id": [
+    "38028-day2026-10-22-nopacing-c4"
+  ],
+  "rule_version": "timing-z-v1",
+  "thresholds": {
+    "high_risk": 1.0,
+    "elevated": 0.75
+  },
+  "player_games": {
+    "rows": 6107430,
+    "scored": 5870305,
+    "high_risk": 39607,
+    "elevated": 138206,
+    "share_scored_high_risk": 0.006747,
+    "share_scored_elevated": 0.023543,
+    "share_scored_at_or_above_elevated": 0.03029
+  },
+  "games": {
+    "rows": 3055849,
+    "scored": 2941863,
+    "high_risk": 36737,
+    "elevated": 124419,
+    "share_scored_high_risk": 0.012488,
+    "share_scored_elevated": 0.042293,
+    "share_scored_at_or_above_elevated": 0.05478
+  },
+  "by_time_class": {
+    "blitz": {
+      "player_games": {
+        "rows": 2833976,
+        "scored": 2734152,
+        "high_risk": 7603,
+        "elevated": 55978,
+        "share_scored_high_risk": 0.002781,
+        "share_scored_elevated": 0.020474,
+        "share_scored_at_or_above_elevated": 0.023254
+      }
+    },
+    "bullet": {
+      "player_games": {
+        "rows": 2133083,
+        "scored": 2065622,
+        "high_risk": 30475,
+        "elevated": 70515,
+        "share_scored_high_risk": 0.014753,
+        "share_scored_elevated": 0.034137,
+        "share_scored_at_or_above_elevated": 0.048891
+      }
+    },
+    "classical": {
+      "player_games": {
+        "rows": 35444,
+        "scored": 32613,
+        "high_risk": 3,
+        "elevated": 98,
+        "share_scored_high_risk": 9.2e-05,
+        "share_scored_elevated": 0.003005,
+        "share_scored_at_or_above_elevated": 0.003097
+      }
+    },
+    "rapid": {
+      "player_games": {
+        "rows": 1056658,
+        "scored": 991464,
+        "high_risk": 919,
+        "elevated": 10440,
+        "share_scored_high_risk": 0.000927,
+        "share_scored_elevated": 0.01053,
+        "share_scored_at_or_above_elevated": 0.011457
+      }
+    },
+    "ultrabullet": {
+      "player_games": {
+        "rows": 48269,
+        "scored": 46454,
+        "high_risk": 607,
+        "elevated": 1175,
+        "share_scored_high_risk": 0.013067,
+        "share_scored_elevated": 0.025294,
+        "share_scored_at_or_above_elevated": 0.038361
+      }
+    }
+  },
+  "measured_at": "2026-12-11T12:41:45Z"
+}

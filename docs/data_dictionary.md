@@ -1,6 +1,6 @@
 # Data Dictionary — Chess Cheat Detector (Part 1)
 
-Version 1.5 · Last updated 11 Dec 2026 (Part 2: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
+Version 1.6 · Last updated 11 Dec 2026 (Part 2: product prototype "Fair-Play Review", §12 P1–P3 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
 
 This file is the single source of truth for every dataset in the project. Code must match it; when code changes a column, update this file in the same commit.
 
@@ -24,6 +24,7 @@ This file is the single source of truth for every dataset in the project. Code m
 | L14 | Player risk scores (Part 2, workstream D) | Parquet | `src/model/export.py` | `data/lake/scores/player` (never committed) |
 | M1–M10 | Model evaluation results (Part 2, workstream D, main cross-validated model) | CSV | `src/model/{train,families,imbalance,isoforest,calibrate,generalise,figures,export}.py` | `docs/validation_results/model_*.csv` |
 | H1–H4 | Held-out confirmation of the model (Part 2, workstream D) | CSV | `src/model/baseline_heldout.py` | `docs/validation_results/model_{results,feature_families,generalisation,tiers}_heldout.csv` |
+| P1–P3 | Product prototype: baselines, reference tier shares, demo event (Part 2, report 7.4) | Parquet, JSON, PGN | `product/{export_baselines,measure_tiers,build_demo_event}.py` | `product/baselines/`, `product/reference/` (committed), `data/demo/demo_event.pgn` (git-ignored) |
 
 **PostgreSQL schemas:** `core` (analytical, pseudonymized), `ref` (reference, SQL-generated), `restricted` 🔒 (usernames, raw API responses; access limited to the label pipeline).
 
@@ -754,3 +755,94 @@ Grain: one row per (`time_class`, `tier`). The best model on validation PR-AUC (
 | `share_of_test`, `observed_positive_rate`, `mean_predicted` | double | | observed share flagged vs mean calibrated probability; null for an empty tier |
 
 A tier is a "high risk" ranking for review, never a finding that a player cheated. Figures: `docs/figures/11_model_pr_curves_heldout.png` (PR curves, random test players) and `12_model_reliability_heldout.png` (reliability after calibration).
+
+---
+
+## 12. Product prototype "Fair-Play Review" (Part 2, report section 7.4)
+
+`product/`: an organiser or arbiter uploads an event's PGN and gets a ranked review queue. FastAPI app (`product/app.py`, started with `python -m product` on `127.0.0.1:8000`, settings in `config/product.yaml`), pure Python at run time: no Spark session, Kafka or PostgreSQL. Parsing is `parse_games.parse_partition` (§3, §6) and scoring is `scorer.Scorer` driven offline with `emit_every = 1` (rule `timing-z-v1`, §9, unchanged). Uploads are processed in memory only: nothing is stored, and logs hold counts only. A score is a reason to review a game ("high risk", "flagged"), never a finding that a player cheated: decision support for the arbiter (GDPR Art. 22).
+
+### P1 — `product/baselines/game_baselines_2026-10.parquet` + `manifest.json` (committed)
+
+The level `game` rows of L10 (`lake/baselines`, month 2026-10, computed 23 Nov 2026), exported once with `product/export_baselines.py` (inside `srun`). **Same columns, types and grain as L10**; 738 rows, of which the scorer uses 170 cells (band × time class × scored feature with `n ≥ 30`, not correspondence), as in §9. zstd. The export refuses any ID-like column (anything ending in `_id` or `_key` other than `band_id`, or naming a player, game, user, site, White or Black).
+
+`manifest.json`: `file`, `source`, `months`, `rows`, `sha256` (of the Parquet file; the app refuses to start if it differs), `columns` (name → Arrow type), `computed_at` (min, max), `features`, `time_classes`, `band_ids`, `scorer` (`rule_version`, `scored_features`, `min_cell_games`, `usable_cells`), `exported_at`.
+
+### P2 — `product/reference/tier_shares_serving_v2.json` (committed)
+
+Share of the serving_v2 full day (2026-10-22, run `38028-day2026-10-22-nopacing-c4`, 6,107,430 player-games) per product tier, by `product/measure_tiers.py` (inside `srun`); shown on the "How scores work" page. Aggregates only. Fields: `source`, `run_id`, `rule_version`, `thresholds`, then for `player_games`, `games` (game score = higher of its two players) and `by_time_class.<tc>.player_games`: `rows`, `scored`, `high_risk`, `elevated`, `share_scored_high_risk`, `share_scored_elevated`, `share_scored_at_or_above_elevated` (shares of scored rows), and `measured_at`. Measured 11 Dec 2026: 0.67% of scored player-games are high risk (≥ 1.0) and 2.35% elevated (0.75–1.0), 3.03% together; per game 1.25% and 4.23%.
+
+### P3 — `data/demo/demo_event.pgn` (git-ignored; built on the cluster, copied to the laptop with `scp`)
+
+Built by `product/build_demo_event.py` (inside `srun`) from the Part 1 sample `data/raw/lichess_2026-09_sample.pgn`: blitz games with clocks, no BOT, at least 20 plies; the largest blitz arena with at least 150 such games (11 Dec 2026: 971 games, 397 players), otherwise the games of the 60 most active blitz players (fixed seed, at most 400 games). Never selected by score. Players renamed `Player 001`, `Player 002`, … consistently; only the headers `Event`, `White`, `Black`, `Result`, `UTCDate`, `UTCTime`, `WhiteElo`, `BlackElo`, `WhiteRatingDiff`, `BlackRatingDiff`, `ECO`, `Opening`, `TimeControl`, `Termination` are kept (so no `Site`, title, ID or link header); comments keep only `[%clk]` and `[%eval]`; `Event` = `Demo Blitz Event`; dates moved to 14 Mar 2030, keeping the games' relative times. The builder checks the output for source usernames, Site IDs and links and writes nothing if any is found.
+
+### Uploads: normalisation before parsing
+
+| Input | Handling |
+|---|---|
+| Encoding, line endings | UTF-8 (BOM dropped), else Windows-1252 with a warning; `\r\n` and `\r` → `\n`; trailing spaces removed |
+| `Site` | Always replaced by a synthetic per-upload ID (`u0000001`, … = `game_ref`); the original value is never parsed, stored or returned |
+| `TimeControl` `N` (seconds only) | Read as `N+0`, warning |
+| FIDE multi-period `TimeControl` (`40/5400+30:1800+30`) | Not scored: `multi_period_time_control` |
+| Missing `Event`, `UTCDate`, `UTCTime`, `Termination` | Filled in, one warning each: `Event` "Uploaded event"; `UTCDate` from `Date` when it is a full date, `UTCTime` from `Time`; `Termination` "Unknown". A date or time that cannot be filled is returned as null |
+| Missing Elo, missing clocks | Never filled in: not scored (`missing_elo`, `no_clock`) |
+
+### API requests
+
+`POST /api/v1/score` (multipart form) and `POST /api/v1/demo` (scores P3, always pseudonymised; same options except `file`, `pgn`, `pseudonymise`; 404 with the `scp` instructions if P3 is missing). `GET /api/v1/health`: rule version, P1 manifest, thresholds, limits, P2, pricing (illustrative), whether P3 is present.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `file` | file | | PGN upload. Exactly one of `file` and `pgn` (else 422) |
+| `pgn` | string | | PGN text |
+| `pseudonymise` | boolean | `true` | `false` returns the names from the file in `name` |
+| `include_moves` | boolean | `false` | add each game's `moves` |
+| `include_running` | boolean | `false` | add each player-game's `running` |
+| `high_risk_threshold`, `elevated_threshold` | number | `config/product.yaml` | per-request tiers; must satisfy 0 < elevated < high risk ≤ 5 (else 422) |
+
+Limits (`config/product.yaml`): 20 MB per upload and 5,000 games (413 above either).
+
+### API response (`ScoreResponse`, schemas in `product/schemas.py`, browsable at `/docs`)
+
+Top level: `product` (`name`, `tagline`), `rule_version`, `baselines` (`file`, `months`, `sha256`), `thresholds` (`elevated`, `high_risk`), `pseudonymised`, `generated_at` (UTC), `summary`, `games`, `players`, `errors`.
+
+**Tiers** of a player-game's `risk_score`: `high_risk` (≥ `high_risk`, default 1.0 = `dashboard.high_risk_threshold` of `config/serving.yaml`), `elevated` (≥ `elevated`, default 0.75), `normal`, `not_scored` (null score). A game's `risk_score` and tier are those of its higher-scoring player.
+
+| Object | Field | Type | Description |
+|---|---|---|---|
+| Game | `index` | int | 1-based position in the upload |
+| | `rank` | int | position in the review queue: highest `risk_score` first, not-scored games last |
+| | `game_ref` | string | synthetic per-upload ID (never the file's `Site`) |
+| | `headers` | object | `event`, `round`, `date`, `time`, `time_control`, `time_class`, `result`, `termination`, `eco`, `opening` (no player names) |
+| | `status` | string | `scored` or `not_scored` |
+| | `not_scored_reason` | string | reason code (below) when neither player is scored |
+| | `risk_score`, `tier` | float, string | higher of the two players |
+| | `n_plies` | int | null if the game could not be parsed |
+| | `players` | object | `white`, `black`: PlayerGame |
+| | `warnings` | list[string] | headers filled in or reinterpreted |
+| | `moves` | list | `ply`, `color`, `san`, `clock_s`, `move_time_s` (float32 values, as in L2), `low_clock` (clock after the move < 10% of the base time) |
+| PlayerGame | `player_ref` | string(16) | HMAC-SHA256 of the lowercase name with a **random key per request** (`ids.make_player_id`): stable within one upload, not linkable to L1–L14 `player_id` or to another upload |
+| | `name` | string | name from the file; null when pseudonymised |
+| | `color`, `elo`, `band_id`, `band_label` | | `band_label` as `ref.rating_bands` (`<800`, `800-999`, …, `2800+`) |
+| | `risk_score`, `tier`, `confidence` | | as L13 (0–5; `confidence` = timed / (timed + 20)) |
+| | `n_moves`, `n_timed_moves`, `n_low_clock_moves`, `n_timed_low_clock_moves` | int | `n_low_clock_moves` counts all low-clock moves, `n_timed_low_clock_moves` those that enter `move_time_cv_low_clock` (L13 `n_low_clock_moves`) |
+| | `not_scored_reason`, `not_scored_label` | string | code and plain words |
+| | `features` | object | the L13 feature and z columns of the final score |
+| | `terms` | list | per scored feature: `feature`, `label`, `value`, `baseline_p50`, `z`, `term` = min(5, max(0, −z)), `contribution` = term / number of terms × confidence. **The contributions add up to `risk_score`** |
+| | `main_reason_code`, `main_reason` | string | flagged (elevated or high risk): the term with the largest contribution, in plain words with value vs band median; normal: `within_normal_range`; not scored: the reason |
+| | `first_crossing_ply` | object | `elevated`, `high_risk`: first ply at which the running score reached the threshold (null if never) |
+| | `running` | list | `ply`, `risk_score`: the score after each of the player's moves and at the last ply (the final score) |
+| PlayerSummary (`players`) | `player_ref`, `name`, `games`, `games_scored`, `high_risk`, `elevated`, `flagged`, `max_score`, `game_refs` | | per player of the upload, flagged players first |
+| | `repeated` | bool | flagged (elevated or high risk) in at least 2 games |
+| | `main_reason_code`, `main_reason` | string | most frequent reason over the flagged games (else over all scored games) |
+| Summary | `games`, `games_scored`, `games_not_scored`, `player_games`, `player_games_scored`, `players`, `errors` | int | counts |
+| | `tiers_player_games`, `tiers_games` | object | count per tier |
+| | `not_scored_reasons` | list | `reason`, `label`, `player_games` |
+| | `by_time_class` | list | `time_class`, `games`, `games_scored`, `high_risk`, `elevated` (games) |
+| | `score_histogram` | list | `lo`, `hi`, `player_games`: bins of 0.25 from 0 to 5 over scored player-games |
+| | `warnings` | list | `message`, `count` (games) |
+| ErrorItem (`errors`) | `game_index`, `code`, `detail` | | games the parser rejected: quarantine `error_code` (§3 L3) and its detail with player names replaced by `<player>` |
+
+**Not-scored reasons** (player-game level): `unreadable_game` (truncated or unparseable), `missing_header` (Result, White, Black or TimeControl), `missing_elo`, `invalid_result`, `invalid_time_control`, `multi_period_time_control`, `non_standard_variant` (a `Variant` header other than standard), `same_player`, `correspondence`, `bot_game`, `no_moves` (the population rules of the replay producer and §9), `no_clock` (no timed move), `too_few_timed_moves` (fewer than 10), `no_baseline` (no usable P1 cell for the band × time class).
+
+Responses carry `Content-Security-Policy: default-src 'self'` (all pages, `/docs` included: Swagger UI and Chart.js are vendored in `product/static/vendor/` with their licences, so the app works offline), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/api/`.

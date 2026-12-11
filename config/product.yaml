@@ -1,0 +1,40 @@
+# "Integrity-as-a-Service" product prototype (report section 7.4): settings of product/app.py.
+# Runs on a laptop at http://127.0.0.1:8000 with `python -m product`; no Spark, Kafka or PostgreSQL.
+
+product:
+  name: Fair-Play Review   # placeholder name
+  tagline: Timing-based fair-play screening for online chess events, ranked for your arbiter
+
+server:
+  host: 127.0.0.1   # local only; deployment comes later
+  port: 8000
+
+# Baselines the engine compares players with: the level "game" rows of lake/baselines (L10, 2026-10),
+# exported once with product/export_baselines.py (data dictionary §12). Paths are from the repo root.
+baselines:
+  path: product/baselines/game_baselines_2026-10.parquet
+  manifest: product/baselines/manifest.json
+
+# Tiers on a player-game's risk_score (0-5). A game's tier is the tier of its higher-scoring player.
+# high_risk must equal dashboard.high_risk_threshold in config/serving.yaml (tests/test_product_api.py).
+# A request can override both thresholds (form fields high_risk_threshold, elevated_threshold).
+tiers:
+  high_risk: 1.0
+  elevated: 0.75
+
+# Share of player-games and games above each threshold on the serving_v2 full day (2026-10-22),
+# measured with product/measure_tiers.py; shown on the "How scores work" page.
+reference_shares: product/reference/tier_shares_serving_v2.json
+
+limits:
+  max_upload_mb: 20
+  max_games: 5000
+
+demo:
+  pgn: data/demo/demo_event.pgn   # git-ignored; built on the cluster by product/build_demo_event.py
+  fetch_hint: "scp rust:chess-cheat-detector/data/demo/demo_event.pgn data/demo/   (rust = the cluster login node in your ~/.ssh/config; run from the repo root after mkdir -p data/demo)"
+
+# Illustrative only (report 7.4): not market research and not an offer.
+pricing:
+  per_1000_games_eur: 1
+  live_events: monthly minimum
