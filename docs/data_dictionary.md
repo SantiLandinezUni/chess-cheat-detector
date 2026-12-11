@@ -1,6 +1,6 @@
 # Data Dictionary — Chess Cheat Detector (Part 1)
 
-Version 1.4 · Last updated 25 Nov 2026 (Part 2: scorer group commits offsets and stops on lag 0, exactly one final score per game in L13; §9 offsets)
+Version 1.5 · Last updated 11 Dec 2026 (Part 2: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
 
 This file is the single source of truth for every dataset in the project. Code must match it; when code changes a column, update this file in the same commit.
 
@@ -21,7 +21,9 @@ This file is the single source of truth for every dataset in the project. Code m
 | L12–L13 | Provisional scorer baselines (now an option), live game scores (Part 2) | Parquet | `src/streaming/baselines_provisional.py`, `src/streaming/scorer.py` | `data/lake/{baselines_provisional,scores/live_game}` |
 | K1 | Kafka topic `lichess.moves` | JSON messages | `replay_producer.py` (lake replay); live producer later | Kafka broker inside a Slurm job (`cluster/kafka_job.sh`) |
 | K2 | Kafka topic `lichess.scores` | JSON messages | `src/streaming/scorer.py` | same broker |
-| M1–M4 | Model evaluation results (Part 2, workstream D) | CSV | `src/model/train.py` | `docs/validation_results/model_{results,feature_families,generalisation,tiers}.csv` |
+| L14 | Player risk scores (Part 2, workstream D) | Parquet | `src/model/export.py` | `data/lake/scores/player` (never committed) |
+| M1–M10 | Model evaluation results (Part 2, workstream D, main cross-validated model) | CSV | `src/model/{train,families,imbalance,isoforest,calibrate,generalise,figures,export}.py` | `docs/validation_results/model_*.csv` |
+| H1–H4 | Held-out confirmation of the model (Part 2, workstream D) | CSV | `src/model/baseline_heldout.py` | `docs/validation_results/model_{results,feature_families,generalisation,tiers}_heldout.csv` |
 
 **PostgreSQL schemas:** `core` (analytical, pseudonymized), `ref` (reference, SQL-generated), `restricted` 🔒 (usernames, raw API responses; access limited to the label pipeline).
 
@@ -266,6 +268,22 @@ Final per-game scores of the streaming scorer, for the dashboard. Partitioned by
 | `rule_version` | string | ✓ | `timing-z-v1` |
 | `baselines` | string | ✓ | folder name of the baselines used (`baselines_provisional` or `baselines`) |
 | `scored_at` | timestamp | ✓ | |
+
+### L14 — `scores/player` (Part 2, `src/model/export.py`)
+
+Player risk scores of the main model (§11), for the streaming scorer and the dashboard. One file (`part-00000.parquet`, zstd); a rerun replaces it. **Written locally or on the cluster only and never committed**, like the model file `models/player_risk_<model_version>.{joblib,json}` (loaded by `src/model/predict.py`; it needs the scikit-learn version it was saved with, in its `.json`). Grain: one row per `player_id`: every player with at least one row in L11 (`n_games ≥ 5`) in bullet, blitz or rapid, labelled or not. Only hashed `player_id`. A score is a "high risk" ranking for review, not a finding that a player cheated.
+
+| Column | Type | NN | Description |
+|---|---|---|---|
+| `player_id` | string(16) | ✓ PK | |
+| `score` | double | ✓ | calibrated probability that the account is flagged (`tosViolation`), 0–1: Platt scaling fitted on random players' out-of-fold scores (M6) |
+| `tier` | string | ✓ | `low` (< 0.02), `elevated` (0.02–0.10), `high` (0.10–0.50), `very_high` (≥ 0.50) |
+| `raw_score` | double | ✓ | uncalibrated model score of the player's highest time class |
+| `top_time_class` | string | ✓ | time class with the highest raw score |
+| `n_time_classes` | tinyint | ✓ | time classes scored for the player (1–3) |
+| `in_training` | boolean | ✓ | the player's label was used to fit the model: the score is in-sample (use M1 for evaluation) |
+| `model_version` | string | ✓ | as in M1 |
+| `scored_at` | timestamp | ✓ | UTC |
 
 ---
 
@@ -619,9 +637,66 @@ Copy of `ref.rating_bands` (§5), same columns and bands, so the serving schema 
 
 ---
 
-## 11. Model evaluation outputs (Part 2, workstream D, `src/model/train.py`)
+## 11. Model evaluation outputs (Part 2, workstream D)
 
-Small aggregate CSVs in `docs/validation_results/`, rewritten by every run (one srun job, about 4–5 minutes on 8 CPUs). **No player-level score or id is written anywhere**; predictions exist only in the job's memory. Inputs: `lake/labels` (workstream C), L9 and L11, filtered to the labelled players.
+Two implementations share the inputs (`lake/labels` of workstream C, L9 and L11, labelled players only) and the leakage rules below: the **main** cross-validated model (§11.1, `src/model/*.py`), whose results the report and the dashboard use, and the **held-out confirmation** (§11.2), the group's first baseline with a single split. Both write only aggregate CSVs (no player id) to `docs/validation_results/`. Player-level scores (L14) and the model file are never committed.
+
+**Rows modelled (both):** one per (`player_id`, `time_class`) with ≥ 5 games (the rows of L11), `time_class` ∈ bullet, blitz, rapid (classical, correspondence and ultrabullet have 25, 6 and 16 positives in the random sample: too few); label = the player's account-level label, `unknown` dropped. Labels are weak supervision, not ground truth.
+
+**Never model features (both)**, because they partly encode the label's outcome (closed accounts stop playing; Lichess analyses games of reported players): `first_game_at`, `last_game_at`, `n_games`, `total_moves`, `n_sessions`, `n_multi_game_sessions`, `n_games_with_evals` and its share of `n_games`. Their effect is measured as leak checks (M3, H1 `diag_*`).
+
+### 11.1 Main model (`src/model/train.py` and the steps it feeds)
+
+Run on the labelled tables with `PYTHONPATH=. python -m src.model.<step> --config config/<env>.yaml`, steps in this order: `train`, `families`, `imbalance`, `isoforest`, `calibrate`, `generalise` (+ `--zscores`), `export`, `figures` (about 45 min in total on 2 CPUs, peak memory about 2.3 GB).
+
+**Evaluation:** 5-fold cross-validation with folds assigned **per player** (stratified by label, separately per `sample_source`), so all rows of a player, in every time class, are in the same fold. For test fold *k*, models train on the other folds' rows of `random` + `high_anomaly` players; the main metrics use the `random` players of fold *k* only (`setting = random_test`), so every random player is tested exactly once, at the population's prevalence, and high-anomaly players are only ever used for training. `mixed_test_optimistic` scores the held-out rows of both samples and is reported only to show how much the high-anomaly sample inflates the metrics. Values are means over the 5 test folds; every PR-AUC has a bootstrap 95% interval (players resampled within each test fold, all rows of a player together, 1,000 resamples).
+
+**Features (`feature_set = timing+engine`):** the L9 `avg_*`/`sd_*` per-game features (timing and ACPL), `avg_games_per_session`, `avg_session_move_time_cv`, `mean_elo`, `band_id`, the L11 z-scores, plus one indicator per time class. ACPL is kept because its gain holds when training and testing only on rows that have ACPL (no missingness to learn from). L11 `anomaly_score` is left out: it adds nothing (M3).
+
+**Models:** `hgb` (HistGradientBoosting, `class_weight=balanced`, learning rate 0.05, 300 iterations, 31 leaves, `min_samples_leaf` 50, L2 1.0; the main model) and `logreg` (median imputation + missing indicators, standardisation, logistic regression, `class_weight=balanced`), both one model over the three time classes.
+
+**Levels (`level`):** `player_time_class` (one row per modelled row) and `player` (one row per player: score = the highest score over the player's time classes, label = the account label; the grain of L14).
+
+#### M1 — `model_results.csv` (read by the dashboard as `serving.model_results`)
+
+Grain: one row per (`setting`, `time_class`, `level`, `model`, `metric`). Same columns as H1, plus `level` and `sd_over_folds`.
+
+| Column | Type | NN | Description |
+|---|---|---|---|
+| `model_version` | string | ✓ | e.g. `hgb-timing-engine-v2-2026-10` |
+| `setting` | string | ✓ | `random_test` (main) or `mixed_test_optimistic` |
+| `train_time_class` | string | ✓ | `all`: one model trained on bullet, blitz and rapid together |
+| `time_class` | string | ✓ | test rows: `all`, `bullet`, `blitz` or `rapid` |
+| `feature_set` | string | ✓ | `timing+engine` |
+| `model` | string | ✓ | `hgb`, `logreg` |
+| `n_test`, `n_test_positive` | int | ✓ | test rows (players at `level = player`) and positives, summed over the 5 folds |
+| `metric` | string | ✓ | `prevalence` (= no-skill PR-AUC), `pr_auc` (average precision), `roc_auc`, `precision_at_top_100` (per fold), `precision_at_top_1pct`, `recall_at_precision_0.10`, `recall_at_precision_0.25`, `recall_at_precision_0.50`. Never accuracy |
+| `value` | double | ✓ | mean over the 5 test folds |
+| `ci_low`, `ci_high` | double | | bootstrap 95% interval, `pr_auc` only |
+| `level` | string | ✓ | `player_time_class` or `player` |
+| `sd_over_folds` | double | ✓ | standard deviation over the 5 test folds |
+
+#### M2–M10 — the other tables of the main model
+
+Wide format: `<metric>_mean` and `<metric>_sd` over the 5 folds (metric names as in M1), `pr_auc_ci_low`, `pr_auc_ci_high`; `<month>` = the data month of the inputs (`--tag`).
+
+| Table | Grain | What it answers |
+|---|---|---|
+| M2 `model_training_sets_<month>.csv` | model × training set × evaluation set × level | training on `random` only vs `random` + `high_anomaly` |
+| M3 `model_families_<month>.csv` | model × feature set × population (`all_rows`, `rows_with_evals`) | timing vs engine vs both; context only; leak checks (+ share of games with evals, + activity counts, activity counts alone) |
+| M4 `model_imbalance_<month>.csv` | imbalance handling × level | class weights vs none vs undersampling 1:1, 1:5, 1:10 |
+| M5 `model_isoforest_<month>.csv` | variant × level | Isolation Forest (on the model features, on L11 z-scores) and L11 `anomaly_score` as unsupervised baselines; gradient boosting with vs without the IF score |
+| M6 `model_calibration_<month>.csv` | calibration method | none / Platt / isotonic at player level, cross-fitted on random players: Brier, log loss, expected calibration error, mean predicted vs observed, PR-AUC |
+| M7 `model_risk_tiers_<month>.csv` | tier | players, flagged players, observed flag rate, share of all flagged players per tier (L14 thresholds) |
+| M8 `model_generalisation_<month>.csv` (and `_zscores_`) | training time classes × test time class | each class alone, leave one class out, all; `lift = pr_auc / prevalence` |
+| M9 `model_feature_importance_<month>.csv` | feature or feature group | permutation importance (drop in PR-AUC), model trained on folds 1–4, tested on fold 0 |
+| M10 `model_population_<month>.csv`, `model_scores_summary_<month>.csv` | sample × time class; player group × tier | modelled rows and positives; players per tier in L14 |
+
+Figures: `docs/figures/model_pr_curves.png`, `model_reliability.png`, `model_feature_importance.png`, `model_generalisation_time_class.png` (and `_zscores`).
+
+### 11.2 Held-out confirmation (`src/model/baseline_heldout.py`, `model_version = d-baseline-v1`)
+
+The group's first baseline, kept to confirm the main results with a single held-out split. Small aggregate CSVs in `docs/validation_results/`, rewritten by every run (one srun job, about 4–5 minutes on 8 CPUs; run `python -m src.model.baseline_heldout`). It writes no player-level score or id; predictions exist only in the job's memory. Inputs: `lake/labels` (workstream C), L9 and L11, filtered to the labelled players.
 
 **Rows modelled:** one per (`player_id`, `time_class`) with ≥ 5 games (the rows of L11), `time_class` ∈ bullet, blitz, rapid (the other classes have fewer than 30 random positives); label = the player's account-level label, `unknown` dropped. **Split by player** (seed 42): 30% of the `random` players (stratified by label) = test; 20% of the remaining `random` players = validation (model choice, calibration); training = the other `random` players + all `high_anomaly` players. Test and validation contain `random` players only, so their prevalence is the population's. `setting = mixed_test_optimistic` uses a second split (30% of all labelled players held out, stratified by source × label) whose test set includes `high_anomaly` players; it is reported only to show how much that inflates the metrics.
 
@@ -629,7 +704,7 @@ Small aggregate CSVs in `docs/validation_results/`, rewritten by every run (one 
 
 **Models** (`model`): `rank_anomaly_score`; `logreg` (median imputation, standardisation, logistic regression, `class_weight=balanced`); `hgb` (HistGradientBoosting, `class_weight=balanced`, learning rate 0.05, 300 iterations, `min_samples_leaf` 40, L2 1.0); `hgb_unweighted`; `hgb_undersampled_1to1`, `hgb_undersampled_1to5` (no class weights; every training positive and 1 or 5 random negatives per positive); `isolation_forest` (300 trees on the `timing` features, fitted on the `random` training players only, score = −decision function); `hgb+iforest`.
 
-### M1 — `model_results.csv` (read by the dashboard as `serving.model_results`)
+#### H1 — `model_results_heldout.csv`
 
 Grain: one row per (`setting`, `train_time_class`, `time_class`, `feature_set`, `model`, `metric`).
 
@@ -637,7 +712,7 @@ Grain: one row per (`setting`, `train_time_class`, `time_class`, `feature_set`, 
 |---|---|---|---|
 | `model_version` | string | ✓ | `d-baseline-v1` |
 | `setting` | string | ✓ | `random_test` (main) or `mixed_test_optimistic` |
-| `train_time_class`, `time_class` | string | ✓ | time class trained on and tested on (equal here; see M3 for cross-class) |
+| `train_time_class`, `time_class` | string | ✓ | time class trained on and tested on (equal here; see H3 for cross-class) |
 | `feature_set` | string | ✓ | see above |
 | `model` | string | ✓ | see above; for `metric = brier`: `<best model> (uncalibrated)` or `(isotonic)` |
 | `n_test`, `n_test_positive` | int | ✓ | test rows and positives |
@@ -645,18 +720,18 @@ Grain: one row per (`setting`, `train_time_class`, `time_class`, `feature_set`, 
 | `value` | double | ✓ | |
 | `ci_low`, `ci_high` | double | | bootstrap 95% CI (1,000 resamples of the test rows), `pr_auc` only |
 
-### M2 — `model_feature_families.csv`
+#### H2 — `model_feature_families_heldout.csv`
 
-Grain: one row per (`time_class`, `feature_family`, `model`). Rows with eval features (`avg_acpl` not null) in both training and test; the subset's prevalence differs from M1 because players with evals are more often flagged.
+Grain: one row per (`time_class`, `feature_family`, `model`). Rows with eval features (`avg_acpl` not null) in both training and test; the subset's prevalence differs from H1 because players with evals are more often flagged.
 
 | Column | Type | NN | Description |
 |---|---|---|---|
 | `model_version`, `time_class`, `model` | string | ✓ | `model` ∈ `logreg`, `hgb` |
 | `feature_family` | string | ✓ | `timing`, `engine`, `timing+engine` |
 | `n_train`, `n_train_positive`, `n_test`, `n_test_positive` | int | ✓ | |
-| `prevalence`, `pr_auc`, `pr_auc_ci_low`, `pr_auc_ci_high`, `precision_at_top_100` | double | ✓ | as in M1 |
+| `prevalence`, `pr_auc`, `pr_auc_ci_low`, `pr_auc_ci_high`, `precision_at_top_100` | double | ✓ | as in H1 |
 
-### M3 — `model_generalisation.csv`
+#### H3 — `model_generalisation_heldout.csv`
 
 Grain: one row per (`train_time_class`, `test_time_class`, `feature_set`, `model`). A model trained on blitz is tested on the `random` test players' bullet and rapid rows (no player in both training and test), next to the in-class model on the same test rows.
 
@@ -664,9 +739,9 @@ Grain: one row per (`train_time_class`, `test_time_class`, `feature_set`, `model
 |---|---|---|---|
 | `model_version`, `train_time_class`, `test_time_class`, `feature_set`, `model` | string | ✓ | `feature_set` ∈ `timing+anomaly`, `relative_only` |
 | `n_test`, `n_test_positive` | int | ✓ | |
-| `prevalence`, `pr_auc`, `pr_auc_ci_low`, `pr_auc_ci_high`, `precision_at_top_100` | double | ✓ | as in M1 |
+| `prevalence`, `pr_auc`, `pr_auc_ci_low`, `pr_auc_ci_high`, `precision_at_top_100` | double | ✓ | as in H1 |
 
-### M4 — `model_tiers.csv`
+#### H4 — `model_tiers_heldout.csv`
 
 Grain: one row per (`time_class`, `tier`). The best model on validation PR-AUC (mean over the time classes), calibrated with isotonic regression on the validation players, applied to the test players.
 
@@ -678,4 +753,4 @@ Grain: one row per (`time_class`, `tier`). The best model on validation PR-AUC (
 | `n_test`, `n_positive` | int | ✓ | test players in the tier (one row per player within a time class) and flagged players among them; read `observed_positive_rate` together with these counts, since the top tiers can be small |
 | `share_of_test`, `observed_positive_rate`, `mean_predicted` | double | | observed share flagged vs mean calibrated probability; null for an empty tier |
 
-A tier is a "high risk" ranking for review, never a finding that a player cheated. Figures: `docs/figures/11_model_pr_curves.png` (PR curves, random test players) and `12_model_reliability.png` (reliability after calibration).
+A tier is a "high risk" ranking for review, never a finding that a player cheated. Figures: `docs/figures/11_model_pr_curves_heldout.png` (PR curves, random test players) and `12_model_reliability_heldout.png` (reliability after calibration).
