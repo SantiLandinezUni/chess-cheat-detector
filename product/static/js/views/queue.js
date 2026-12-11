@@ -30,7 +30,7 @@
       el("td", {}, FPR.badge(game.tier)),
       el("td", { class: "num score" }, FPR.score(game.risk_score)),
       el("td", {}, FPR.meter(p ? p.confidence : null)),
-      el("td", {}, p ? FPR.playerLabel(p, true) : el("span", { class: "muted" }, "–"),
+      el("td", {}, p ? FPR.playerLink(p, true) : el("span", { class: "muted" }, "–"),
         p && p.elo ? el("span", { class: "muted small" }, ` ${p.elo}`) : null),
       el("td", {}, game.headers.time_class || el("span", { class: "muted" }, "unknown")),
       el("td", { class: "reason" }, reason),
@@ -74,6 +74,12 @@
       }
     }
     for (const c of [tc, tier]) c.addEventListener("change", () => { f.limit = 200; draw(); });
+    // the printed queue has every filtered row, not only the first 200
+    const printAll = () => { if (tbody.isConnected) { const keep = f.limit; f.limit = Infinity; draw(); f.limit = keep; } };
+    const afterPrint = () => { if (tbody.isConnected) draw(); };
+    window.addEventListener("beforeprint", printAll);
+    window.addEventListener("afterprint", afterPrint);
+    FPR.state.cleanup.push(() => { window.removeEventListener("beforeprint", printAll); window.removeEventListener("afterprint", afterPrint); });
     search.addEventListener("input", () => { f.limit = 200; draw(); });
 
     const tg = r.summary.tiers_games;
@@ -82,7 +88,10 @@
         el("div", {},
           el("h1", {}, "Review queue"),
           el("p", { class: "sub" }, `Highest risk first. ${FPR.int(tg.high_risk)} high risk and ${FPR.int(tg.elevated)} elevated `
-            + `of ${FPR.int(r.summary.games)} games. A game's score is the higher of its two players'.`))),
+            + `of ${FPR.int(r.summary.games)} games. A game's score is the higher of its two players'.`)),
+        el("div", { class: "btn-row" },
+          el("button", { class: "btn", type: "button", onclick: () => window.print() }, "Print"),
+          el("a", { class: "btn", href: "#/export" }, "Export CSV"))),
       el("section", { class: "card", "aria-labelledby": "queue-title" },
         el("h2", { id: "queue-title", class: "visually-hidden" }, "Games"),
         el("div", { class: "filters" },

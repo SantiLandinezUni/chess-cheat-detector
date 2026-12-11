@@ -49,6 +49,8 @@
   FPR.destroyCharts = function destroyCharts() {
     for (const c of FPR.state.charts) c.destroy();
     FPR.state.charts = [];
+    for (const f of FPR.state.cleanup) f();
+    FPR.state.cleanup = [];
   };
 
   function dashed(ctx, t, x1, y1, x2, y2) {

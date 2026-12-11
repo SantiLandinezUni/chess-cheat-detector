@@ -207,6 +207,16 @@ class Limits(BaseModel):
     max_games: int
 
 
+class Method(BaseModel):
+    min_timed_moves: int = Field(description="timed moves before move_time_cv and share_moves_under_2s are scored")
+    min_low_clock_moves: int = Field(description="timed low-clock moves before move_time_cv_low_clock is scored")
+    confidence_k: int = Field(description="confidence = timed moves / (timed moves + confidence_k)")
+    z_cap: float = Field(description="a term is min(z_cap, max(0, -z))")
+    fast_move_s: float = Field(description="a move faster than this counts as fast")
+    low_clock_share: float = Field(description="low clock: clock after the move < this share of the base time")
+    min_cell_games: int = Field(description="baseline cells with fewer player-games are not used")
+
+
 class Health(BaseModel):
     status: Literal["ok"]
     product: ProductInfo
@@ -218,3 +228,4 @@ class Health(BaseModel):
                                                        "serving_v2 full day (2026-10-22)")
     pricing: dict
     demo_available: bool
+    method: Method = Field(description="constants of the scoring rule (src/streaming/scorer.py)")

@@ -39,6 +39,8 @@ def test_health():
     assert body["baselines"]["months"] == ["2026-10"] and body["baselines"]["scorer"]["usable_cells"] == 170
     assert body["thresholds"] == {"elevated": 0.75, "high_risk": 1.0}
     assert body["reference_shares"]["player_games"]["scored"] > 0
+    assert body["method"] == {"min_timed_moves": 10, "min_low_clock_moves": 5, "confidence_k": 20, "z_cap": 5.0,
+                              "fast_move_s": 2.0, "low_clock_share": 0.1, "min_cell_games": 30}
     assert r.headers["content-security-policy"] == "default-src 'self'"
 
 

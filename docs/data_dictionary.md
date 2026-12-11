@@ -1,6 +1,6 @@
 # Data Dictionary — Chess Cheat Detector (Part 1)
 
-Version 1.6 · Last updated 11 Dec 2026 (Part 2: product prototype "Fair-Play Review", §12 P1–P3 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
+Version 1.6 · Last updated 11 Dec 2026 (Part 2: product prototype "Fair-Play Review", §12 P1–P4 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
 
 This file is the single source of truth for every dataset in the project. Code must match it; when code changes a column, update this file in the same commit.
 
@@ -24,7 +24,7 @@ This file is the single source of truth for every dataset in the project. Code m
 | L14 | Player risk scores (Part 2, workstream D) | Parquet | `src/model/export.py` | `data/lake/scores/player` (never committed) |
 | M1–M10 | Model evaluation results (Part 2, workstream D, main cross-validated model) | CSV | `src/model/{train,families,imbalance,isoforest,calibrate,generalise,figures,export}.py` | `docs/validation_results/model_*.csv` |
 | H1–H4 | Held-out confirmation of the model (Part 2, workstream D) | CSV | `src/model/baseline_heldout.py` | `docs/validation_results/model_{results,feature_families,generalisation,tiers}_heldout.csv` |
-| P1–P3 | Product prototype: baselines, reference tier shares, demo event (Part 2, report 7.4) | Parquet, JSON, PGN | `product/{export_baselines,measure_tiers,build_demo_event}.py` | `product/baselines/`, `product/reference/` (committed), `data/demo/demo_event.pgn` (git-ignored) |
+| P1–P4 | Product prototype: baselines, reference tier shares, demo event, CSV export (Part 2, report 7.4) | Parquet, JSON, PGN, CSV | `product/{export_baselines,measure_tiers,build_demo_event}.py` | `product/baselines/`, `product/reference/` (committed), `data/demo/demo_event.pgn` (git-ignored), CSV downloaded by the user |
 
 **PostgreSQL schemas:** `core` (analytical, pseudonymized), `ref` (reference, SQL-generated), `restricted` 🔒 (usernames, raw API responses; access limited to the label pipeline).
 
@@ -789,7 +789,7 @@ Built by `product/build_demo_event.py` (inside `srun`) from the Part 1 sample `d
 
 ### API requests
 
-`POST /api/v1/score` (multipart form) and `POST /api/v1/demo` (scores P3, always pseudonymised; same options except `file`, `pgn`, `pseudonymise`; 404 with the `scp` instructions if P3 is missing). `GET /api/v1/health`: rule version, P1 manifest, thresholds, limits, P2, pricing (illustrative), whether P3 is present.
+`POST /api/v1/score` (multipart form) and `POST /api/v1/demo` (scores P3, always pseudonymised; same options except `file`, `pgn`, `pseudonymise`; 404 with the `scp` instructions if P3 is missing). `GET /api/v1/health`: rule version, P1 manifest, thresholds, limits, P2, pricing (illustrative), whether P3 is present, and `method`: the scorer's constants (`min_timed_moves` 10, `min_low_clock_moves` 5, `confidence_k` 20, `z_cap` 5, `fast_move_s` 2, `low_clock_share` 0.10, `min_cell_games` 30), which the "How scores work" page shows.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -844,5 +844,27 @@ Top level: `product` (`name`, `tagline`), `rule_version`, `baselines` (`file`, `
 | ErrorItem (`errors`) | `game_index`, `code`, `detail` | | games the parser rejected: quarantine `error_code` (§3 L3) and its detail with player names replaced by `<player>` |
 
 **Not-scored reasons** (player-game level): `unreadable_game` (truncated or unparseable), `missing_header` (Result, White, Black or TimeControl), `missing_elo`, `invalid_result`, `invalid_time_control`, `multi_period_time_control`, `non_standard_variant` (a `Variant` header other than standard), `same_player`, `correspondence`, `bot_game`, `no_moves` (the population rules of the replay producer and §9), `no_clock` (no timed move), `too_few_timed_moves` (fewer than 10), `no_baseline` (no usable P1 cell for the band × time class).
+
+### P4 — CSV export (built in the browser, downloaded by the user; never written by the server)
+
+`fair-play-review_<event>[_flagged]_<YYYY-MM-DD>.csv`: UTF-8 with BOM, CRLF line ends, one row per player-game (white, then black) in review-queue order; "flagged only" keeps games in the high-risk or elevated tier. Text cells starting with `=`, `+`, `-`, `@`, tab or carriage return get a leading `'` so spreadsheets do not run them as formulas. Built by `FPR.csv.build` in `product/static/js/export.js`.
+
+| Column | Type | Description |
+|---|---|---|
+| `queue_rank`, `game_index`, `game_ref` | int, int, string | Rank in the review queue (highest score first; not-scored games last), 1-based position in the file, synthetic per-upload game reference (`u0000001`; never the original Site) |
+| `event`, `round`, `date`, `time_utc`, `time_control`, `time_class`, `result`, `termination` | string | Game headers after normalisation |
+| `game_status`, `game_risk_score`, `game_tier` | string, float, string | Game-level status, score (max of the two players) and tier |
+| `color`, `player_ref` | string | `white`/`black`; per-upload player reference |
+| `name` | string | Player name from the file; **column present only when names were shown** (pseudonymise off) |
+| `elo`, `rating_band` | int, string | Rating from the file and its band label |
+| `risk_score`, `tier`, `confidence` | float, string, float | Player-game score, tier, confidence n/(n+20) |
+| `n_moves`, `n_timed_moves`, `n_low_clock_moves` | int | Move counts |
+| `<feature>`, `<feature>_band_median`, `<feature>_z`, `<feature>_contribution` | float | For `move_time_cv`, `share_moves_under_2s`, `move_time_cv_low_clock`: value, baseline p50, z and contribution (the three contributions add up to `risk_score`) |
+| `main_reason`, `not_scored_reason` | string | Plain-words reason (scored players), or why the player-game was not scored |
+| `first_ply_elevated`, `first_ply_high_risk` | int | First ply at which the running score reached each threshold |
+| `player_flagged_in_upload`, `player_repeated_flag` | int, bool | Flagged games of this player in the upload; flagged in 2+ games |
+| `elevated_threshold`, `high_risk_threshold`, `rule_version`, `baselines` | float, float, string, string | Settings the scores were computed with |
+
+The printed "arbiter report" is the print stylesheet on the existing screens (no separate file): a header with the event, generation time, thresholds, rule version and the decision-support note.
 
 Responses carry `Content-Security-Policy: default-src 'self'` (all pages, `/docs` included: Swagger UI and Chart.js are vendored in `product/static/vendor/` with their licences, so the app works offline), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/api/`.

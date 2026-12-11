@@ -13,6 +13,7 @@ window.FPR = window.FPR || {};
     source: null,     // {kind: "file" | "demo", name}
     filters: { timeClass: "all", tier: "all", search: "", limit: 200 },
     charts: [],       // Chart.js instances of the current view (destroyed on navigation)
+    cleanup: [],      // listeners a view added to window (removed on navigation)
   };
 
   /** el("div", {class: "x", onclick: fn}, "text", child, [more]) */

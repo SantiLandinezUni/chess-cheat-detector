@@ -15,7 +15,7 @@
       el("dt", {}, "Confidence"), el("dd", {}, FPR.meter(p.confidence)));
     return el("section", { class: "card player-card", "aria-label": `${FPR.SIDE[p.color]} player` },
       el("h3", {}, el("span", { class: `side-chip ${p.color}`, "aria-hidden": "true" }), FPR.SIDE[p.color]),
-      el("div", { class: "muted small" }, FPR.playerLabel(p), p.name && p.player_ref ? el("span", { class: "ref" }, ` · ${p.player_ref.slice(0, 6)}`) : null),
+      el("div", { class: "muted small" }, FPR.playerLink(p), p.name && p.player_ref ? el("span", { class: "ref" }, ` · ${p.player_ref.slice(0, 6)}`) : null),
       el("div", { class: "score-line" },
         el("span", { class: "big" }, FPR.score(p.risk_score)), FPR.badge(p.tier),
         p.player_ref ? playerFlagHint(p) : null),
@@ -163,7 +163,8 @@
           el("div", { class: "meta" }, meta.map((m) => el("span", {}, m)))),
         el("div", { class: "headline" },
           el("span", { class: "big" }, FPR.score(game.risk_score)), FPR.badge(game.tier),
-          game.status === "scored" ? el("span", { class: "muted small" }, `rank ${game.rank} of ${scored} scored games`) : null)),
+          game.status === "scored" ? el("span", { class: "muted small" }, `rank ${game.rank} of ${scored} scored games`) : null,
+          el("button", { class: "btn", type: "button", onclick: () => window.print() }, "Print"))),
       game.warnings.length ? el("div", { class: "note" }, FPR.icon("info"), el("span", {}, game.warnings.join(". ") + ".")) : null,
       el("div", { class: "grid grid-2" }, playerCard(game.players.white, game), playerCard(game.players.black, game)),
       el("section", { class: "card", "aria-labelledby": "tl-title" },

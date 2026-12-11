@@ -36,7 +36,10 @@
           el("h1", {}, FPR.eventName(r)),
           el("p", { class: "sub" }, [range, `${FPR.int(s.games)} games`, `${FPR.int(s.players)} players`,
             r.pseudonymised ? "names hidden" : "names shown"].filter(Boolean).join(" · "))),
-        el("a", { class: "btn btn-primary", href: "#/queue" }, `Open review queue (${FPR.int(flaggedGames)} flagged)`)),
+        el("div", { class: "btn-row" },
+          el("button", { class: "btn", type: "button", onclick: () => window.print() }, "Print"),
+          el("a", { class: "btn", href: "#/export" }, "Export CSV"),
+          el("a", { class: "btn btn-primary", href: "#/queue" }, `Open review queue (${FPR.int(flaggedGames)} flagged)`))),
 
       el("div", { class: "tiles" },
         tile("Games scored", `${FPR.int(s.games_scored)} / ${FPR.int(s.games)}`,

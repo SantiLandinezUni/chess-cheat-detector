@@ -25,7 +25,9 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from python_multipart.multipart import MultipartParser, parse_options_header
 
-from src.streaming.scorer import RULE_VERSION
+from src.streaming.scorer import (
+    CONFIDENCE_K, FAST_MOVE_S, LOW_CLOCK_SHARE, MIN_CELL_GAMES, MIN_LOW_CLOCK, MIN_TIMED, RULE_VERSION, Z_CAP,
+)
 from product.engine import TooManyGames, product_baselines, score_upload
 from product.schemas import Health, ScoreResponse
 from product.settings import load_settings, repo_path
@@ -34,6 +36,10 @@ log = logging.getLogger("product.app")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 FORM_SLACK = 256 * 1024  # multipart boundaries and the option fields, on top of the PGN size limit
 CSP = "default-src 'self'"
+# The scorer's constants, for the "How scores work" page (never copied by hand into the front end)
+METHOD = {"min_timed_moves": MIN_TIMED, "min_low_clock_moves": MIN_LOW_CLOCK, "confidence_k": CONFIDENCE_K,
+          "z_cap": Z_CAP, "fast_move_s": FAST_MOVE_S, "low_clock_share": LOW_CLOCK_SHARE,
+          "min_cell_games": MIN_CELL_GAMES}
 TRUE, FALSE = {"true", "1", "yes", "on"}, {"false", "0", "no", "off"}
 
 FORM_SCHEMA = {
@@ -209,6 +215,7 @@ def health() -> dict[str, Any]:
         "limits": settings["limits"], "baselines": manifest,
         "reference_shares": json.loads(shares_path.read_text(encoding="utf-8")) if shares_path.exists() else None,
         "pricing": settings["pricing"], "demo_available": repo_path(settings["demo"]["pgn"]).exists(),
+        "method": METHOD,
     }
 
 

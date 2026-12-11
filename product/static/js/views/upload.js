@@ -58,6 +58,7 @@
         FPR.state.result = result;
         FPR.state.source = kind === "demo" ? { kind: "demo", name: "Demo event" } : { kind: "file", name: file.name };
         FPR.state.filters = { timeClass: "all", tier: "all", search: "", limit: 200 };
+        FPR.state.playerFilters = null;
         location.hash = "#/overview";
       } catch (e) {
         const extra = e.fetchHint ? el("pre", {}, e.fetchHint) : null;

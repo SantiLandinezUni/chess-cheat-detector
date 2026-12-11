@@ -30,12 +30,14 @@ chess-cheat-detector/
 ├── .env.example             # template for the secrets file (.env is git-ignored)
 ├── config/
 │   ├── local.yaml           # paths, Spark settings, months, PostgreSQL, Lichess API, quality thresholds
-│   └── cluster.yaml         # same keys for the university cluster (values to fill in)
+│   ├── cluster.yaml         # same keys for the university cluster (values to fill in)
+│   └── product.yaml         # Fair-Play Review: tiers, limits, product name
 ├── src/
 │   ├── common/              # config loader, Spark session, logging, player_id hashing
 │   ├── ingestion/           # parse_games.py, collect_labels.py, build_labels.py
 │   ├── db/                  # load_postgres.py, load_labels.py
 │   └── quality/             # checks.py
+├── product/                 # Fair-Play Review prototype: FastAPI app, static front end, 2026-10 game baselines
 ├── sql/
 │   ├── schema.sql           # schemas core, ref, restricted and every table
 │   ├── generate_reference.sql
@@ -114,6 +116,31 @@ Two notebooks are run by hand after the pipeline:
 
 - `notebooks/02_validation.ipynb` runs the validation queries, compares the Parquet and PostgreSQL row counts, and saves `docs/validation_results/validation_results.csv` and `validation_summary.md`.
 - `notebooks/01_dataset_analysis.ipynb` produces the charts in `docs/figures/` and the numbers behind them (`dataset_analysis_numbers.csv`).
+
+## Run the product demo on your laptop
+
+`product/` is a prototype of the "Integrity-as-a-Service" product in report section 7.4, called **Fair-Play Review** (a placeholder name). A tournament organiser or arbiter uploads an event's PGN and gets a ranked review queue, a timeline per game, a page per player, a CSV export and a printable arbiter report. It is pure Python at run time (FastAPI and the streaming scorer's rules, with no Spark, Kafka or PostgreSQL) and scores against the committed 2026-10 game baselines in `product/baselines/`. Uploads are processed in memory and never stored, and no `.env` is needed: player references use a random key per request. Run it on a laptop only; `python -m product` refuses to start on the cluster.
+
+On a Mac, from a fresh clone (Python 3.11):
+
+```bash
+git clone https://github.com/SantiLandinezUni/chess-cheat-detector.git
+cd chess-cheat-detector
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+mkdir -p data/demo
+scp rust:chess-cheat-detector/data/demo/demo_event.pgn data/demo/   # optional: the demo event (see below)
+python -m product
+```
+
+Then open <http://127.0.0.1:8000>. Stop the server with Ctrl+C.
+
+- **Demo event.** "Load demo event" scores `data/demo/demo_event.pgn` (971 blitz games from the September 2026 sample, with players renamed to Player 001... and no Lichess IDs). It is git-ignored and built on the cluster with `product/build_demo_event.py`. The `scp` line needs the `rust` entry in `~/.ssh/config` from [cluster/README.md](cluster/README.md). Without the file, the rest of the app still works with your own PGN files.
+- **Offline.** Every page, including the API docs at <http://127.0.0.1:8000/docs>, uses only vendored files (`product/static/vendor/`), so the demo runs without internet.
+- **Tests** (optional): `PYTHONPATH=. pytest tests -k product`.
+- **Settings** (tiers, limits, product name) are in `config/product.yaml`. The API fields are in [docs/data_dictionary.md](docs/data_dictionary.md) section 12.
+- **Decision support only.** A high score is a reason for an arbiter to review a game, never proof of cheating (GDPR Art. 22). The "How scores work" page explains the method and its limits.
 
 ## Documentation and results
 
