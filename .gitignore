@@ -230,3 +230,6 @@ logs/
 
 # Database dumps from scripts/dump_serving.sh (never commit)
 deliverables/
+
+# Trained model files written by src/model/export.py: kept off GitHub
+models/
