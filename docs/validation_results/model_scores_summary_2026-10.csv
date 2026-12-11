@@ -1,0 +1,13 @@
+players,tier,n,share
+all,low,1327027,0.8737
+all,elevated,158275,0.1042
+all,high,25409,0.0167
+all,very_high,8191,0.0054
+labelled (in training),low,79895,0.8218
+labelled (in training),elevated,10002,0.1029
+labelled (in training),high,2787,0.0287
+labelled (in training),very_high,4537,0.0467
+unlabelled,low,1247132,0.8772
+unlabelled,elevated,148273,0.1043
+unlabelled,high,22622,0.0159
+unlabelled,very_high,3654,0.0026

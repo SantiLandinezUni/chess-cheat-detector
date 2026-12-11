@@ -1,0 +1,7 @@
+sample_source,time_class,rows,players,positive_rows,positive_pct
+high_anomaly,blitz,11848,11848,2277,19.218
+high_anomaly,bullet,5815,5815,789,13.568
+high_anomaly,rapid,9842,9842,2333,23.705
+random,blitz,45054,45054,584,1.296
+random,bullet,23449,23449,308,1.313
+random,rapid,32861,32861,666,2.027

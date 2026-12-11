@@ -1,0 +1,4 @@
+method,level,eval_set,n_players,brier_mean,brier_sd,log_loss_mean,log_loss_sd,ece_mean,ece_sd,mean_predicted_mean,mean_predicted_sd,observed_rate_mean,observed_rate_sd,pr_auc_mean,pr_auc_sd
+none,player,random,77847,0.03737,0.00151,0.15737,0.00393,0.10804,0.00263,0.12268,0.00263,0.01464,0.0,0.42262,0.02383
+platt,player,random,77847,0.01054,0.00023,0.04959,0.0019,0.00203,0.00058,0.0146,0.00091,0.01464,0.0,0.42262,0.02383
+isotonic,player,random,77847,0.01058,0.00024,0.04988,0.00188,0.00196,0.00042,0.01465,0.00099,0.01464,0.0,0.40024,0.02335

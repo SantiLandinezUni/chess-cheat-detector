@@ -1,0 +1,5 @@
+tier,probability_from,players,share_of_players,flagged_players,observed_flag_rate,mean_probability,share_of_all_flagged,method
+low,0.0,68999,0.8863,324,0.0047,0.0046,0.2842,platt
+elevated,0.02,7282,0.0935,264,0.0363,0.0389,0.2316,platt
+high,0.1,1159,0.0149,246,0.2123,0.2029,0.2158,platt
+very_high,0.5,407,0.0052,306,0.7518,0.7358,0.2684,platt
