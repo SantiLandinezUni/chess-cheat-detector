@@ -1,0 +1,141 @@
+// Shared helpers of the Fair-Play Review front end (classic script; everything hangs off window.FPR).
+// DOM is built with el(): text always goes in as text nodes, never as HTML, because names and headers
+// come from uploaded files. No inline style attributes (CSP); el.style is set only for data values.
+"use strict";
+
+window.FPR = window.FPR || {};
+
+(function (FPR) {
+  FPR.views = FPR.views || {};  // one render function per screen (js/views/*.js)
+  FPR.state = {
+    health: null,     // GET /api/v1/health
+    result: null,     // last ScoreResponse: kept in this tab's memory only, never in storage
+    source: null,     // {kind: "file" | "demo", name}
+    filters: { timeClass: "all", tier: "all", search: "", limit: 200 },
+    charts: [],       // Chart.js instances of the current view (destroyed on navigation)
+  };
+
+  /** el("div", {class: "x", onclick: fn}, "text", child, [more]) */
+  FPR.el = function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+      else if (k === "class") node.className = v;
+      else if (k === "dataset") Object.assign(node.dataset, v);
+      else if (v === true) node.setAttribute(k, "");
+      else node.setAttribute(k, String(v));
+    }
+    append(node, children);
+    return node;
+  };
+
+  function append(node, children) {
+    for (const c of children) {
+      if (c === null || c === undefined || c === false) continue;
+      if (Array.isArray(c)) append(node, c);
+      else node.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+  }
+
+  FPR.clear = function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    return node;
+  };
+
+  // ---------- formatting ----------
+  const nf = new Intl.NumberFormat("en-GB");
+  FPR.int = (n) => (n === null || n === undefined ? "–" : nf.format(n));
+  FPR.score = (s) => (s === null || s === undefined ? "–" : Number(s).toFixed(2));
+  FPR.pct = (x, digits = 0) => (x === null || x === undefined ? "–" : (100 * x).toFixed(digits) + "%");
+  FPR.share = (n, total, digits = 1) => (total ? (100 * n / total).toFixed(digits) + "%" : "–");
+  FPR.num = (x, digits = 2) => (x === null || x === undefined ? "–" : Number(x).toFixed(digits));
+  FPR.moveNo = (ply) => Math.ceil(ply / 2);
+  FPR.plyLabel = (ply) => `move ${FPR.moveNo(ply)}${ply % 2 ? "" : "…"}`;
+
+  /** Clock seconds as m:ss (h:mm:ss from one hour). */
+  FPR.clock = function clock(s) {
+    if (s === null || s === undefined) return "–";
+    const t = Math.max(0, Math.round(s));
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+    const ss = String(sec).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+  };
+  FPR.seconds = (s) => (s === null || s === undefined ? "–" : `${Number(s).toFixed(s < 10 ? 1 : 0)} s`);
+
+  FPR.TIER_LABELS = { high_risk: "High risk", elevated: "Elevated", normal: "Normal", not_scored: "Not scored" };
+  FPR.TIER_ORDER = ["high_risk", "elevated", "normal", "not_scored"];
+  FPR.SIDE = { w: "White", b: "Black" };
+
+  FPR.badge = (tier) => FPR.el("span", { class: `badge tier-${tier}` }, FPR.TIER_LABELS[tier] || tier);
+
+  /** Confidence meter: fill = timed moves / (timed + 20). */
+  FPR.meter = function meter(c) {
+    if (c === null || c === undefined) return FPR.el("span", { class: "muted" }, "–");
+    const fill = FPR.el("span", { class: "meter-fill" });
+    fill.style.width = `${Math.round(100 * c)}%`;
+    return FPR.el("span", { class: "meter", title: "Confidence: timed moves / (timed moves + 20)" },
+      FPR.el("span", { class: "meter-track", role: "img", "aria-label": `confidence ${FPR.pct(c)}` }, fill),
+      FPR.el("span", { class: "meter-label" }, FPR.pct(c)));
+  };
+
+  /** A player as shown everywhere: the name if the upload kept names, else "Anonymous ab12cd". */
+  FPR.playerText = function playerText(p) {
+    if (!p) return "–";
+    if (p.name) return p.name;
+    return p.player_ref ? `Anonymous ${p.player_ref.slice(0, 6)}` : "Unknown player";
+  };
+
+  FPR.playerLabel = function playerLabel(p, withSide) {
+    const label = FPR.el("span", { class: "player-label", title: p && p.player_ref ? `player_ref ${p.player_ref}` : null },
+      FPR.playerText(p));
+    if (!withSide || !p) return label;
+    return FPR.el("span", { class: "side" },
+      FPR.el("span", { class: `side-chip ${p.color}`, role: "img", "aria-label": FPR.SIDE[p.color] }), label);
+  };
+
+  /** The player a game is ranked by: the higher score (White on ties; null if neither is scored). */
+  FPR.concerned = function concerned(game) {
+    const { white, black } = game.players;
+    if (white.risk_score === null && black.risk_score === null) return null;
+    if (black.risk_score === null) return white;
+    if (white.risk_score === null) return black;
+    return black.risk_score > white.risk_score ? black : white;
+  };
+
+  FPR.eventName = function eventName(result) {
+    const counts = new Map();
+    for (const g of result.games) {
+      const e = g.headers.event;
+      if (e) counts.set(e, (counts.get(e) || 0) + 1);
+    }
+    let best = null, n = 0;
+    for (const [e, c] of counts) if (c > n) { best = e; n = c; }
+    return best || "Uploaded event";
+  };
+
+  FPR.dateRange = function dateRange(result) {
+    const dates = result.games.map((g) => g.headers.date).filter(Boolean).sort();
+    if (!dates.length) return null;
+    const a = dates[0].replaceAll(".", "-"), b = dates[dates.length - 1].replaceAll(".", "-");
+    return a === b ? a : `${a} to ${b}`;
+  };
+
+  FPR.gameByRef = (ref) => (FPR.state.result ? FPR.state.result.games.find((g) => g.game_ref === ref) : null);
+
+  FPR.icon = function icon(kind) {
+    const paths = {
+      lock: "M6 9V7a6 6 0 1 1 12 0v2h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zm2 0h8V7a4 4 0 1 0-8 0z",
+      info: "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 8v7h2v-7zm0-4v2h2V6z",
+    };
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "note-icon");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", paths[kind]);
+    path.setAttribute("fill", "currentColor");
+    svg.appendChild(path);
+    return svg;
+  };
+})(window.FPR);
