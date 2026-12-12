@@ -34,12 +34,20 @@
     return body;
   }
 
+  function addThresholds(form, t) {
+    if (!t) return;
+    form.append("elevated_threshold", String(t.elevated));
+    form.append("high_risk_threshold", String(t.high_risk));
+  }
+
   FPR.api = {
     health: () => request("/api/v1/health"),
 
-    /** file: a File; showNames: the "Show player names from the file" switch (pseudonymise = !showNames). */
-    scoreFile(file, showNames) {
+    /** file: a File; showNames: the "Show player names from the file" switch (pseudonymise = !showNames);
+     *  thresholds: optional {elevated, high_risk} overrides (the threshold explorer's Apply). */
+    scoreFile(file, showNames, thresholds) {
       const form = new FormData();
+      addThresholds(form, thresholds);
       form.append("file", file, file.name);
       form.append("pseudonymise", showNames ? "false" : "true");
       form.append("include_moves", "true");
@@ -48,8 +56,9 @@
     },
 
     /** The demo event (always pseudonymised by the server). */
-    demo() {
+    demo(thresholds) {
       const form = new FormData();
+      addThresholds(form, thresholds);
       form.append("include_moves", "true");
       form.append("include_running", "true");
       return request("/api/v1/demo", { method: "POST", body: form });

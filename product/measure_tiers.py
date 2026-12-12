@@ -7,6 +7,9 @@ Run inside srun (it reads a 6.1 M-row Parquet file), from the repo root:
 Reads only risk_score, time_class, game_key and color (L13 with game_key, data dictionary §10); writes
 product/reference/tier_shares_serving_v2.json (aggregates only), shown on the "How scores work" page.
 Thresholds come from config/product.yaml (tiers). A game's score is the higher of its two players'.
+Per time class it also writes the game-level shares and `games_curve`: the number of scored games at or above
+every threshold on a 0.05 grid from 0 to 5, so the Overview can show the games expected by chance at any
+threshold (expected = sum over time classes of upload games scored x reference share at that threshold).
 """
 
 import argparse
@@ -23,6 +26,10 @@ from product.settings import load_settings, repo_path
 
 log = logging.getLogger("product_measure_tiers")
 
+CURVE_STEP = 0.05
+CURVE_MAX = 5.0
+EPS = 1e-9  # grid points such as 0.15 are not exact in binary: a score equal to a threshold counts as at or above
+
 
 def shares(scores: pd.Series, high: float, elevated: float) -> dict[str, Any]:
     """Counts and shares of one score column (null = not scored)."""
@@ -34,6 +41,14 @@ def shares(scores: pd.Series, high: float, elevated: float) -> dict[str, Any]:
     return {"rows": n, "scored": int(len(scored)), "high_risk": n_high, "elevated": n_elev,
             "share_scored_high_risk": pct(n_high), "share_scored_elevated": pct(n_elev),
             "share_scored_at_or_above_elevated": pct(n_high + n_elev)}
+
+
+def curve(scores: pd.Series) -> dict[str, Any]:
+    """Scored games at or above each threshold k * CURVE_STEP, k = 0 .. CURVE_MAX / CURVE_STEP."""
+    scored = scores.dropna().to_numpy()
+    n_steps = int(round(CURVE_MAX / CURVE_STEP))
+    return {"step": CURVE_STEP, "max": CURVE_MAX, "scored": int(len(scored)),
+            "at_or_above": [int((scored >= k * CURVE_STEP - EPS).sum()) for k in range(n_steps + 1)]}
 
 
 def main() -> None:
@@ -64,8 +79,17 @@ def main() -> None:
             tc: {"player_games": shares(g["risk_score"], high, elevated)}
             for tc, g in df.groupby("time_class")
         },
+        "curve_note": "games_curve.at_or_above[k] = scored games with game score >= k * step (game score = the "
+                      "higher of the two players'); expected = upload games scored x at_or_above[k] / scored",
         "measured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    for tc, g in games.groupby("time_class"):
+        out["by_time_class"].setdefault(tc, {})
+        out["by_time_class"][tc]["games"] = shares(g["risk_score"], high, elevated)
+        out["by_time_class"][tc]["games_curve"] = curve(g["risk_score"])
+        gs = out["by_time_class"][tc]["games"]
+        log.info("%s: games scored=%d, high %.4f%%, elevated %.4f%%", tc, gs["scored"],
+                 100 * (gs["share_scored_high_risk"] or 0), 100 * (gs["share_scored_elevated"] or 0))
     target = Path(args.out) if args.out else repo_path(cfg["reference_shares"])
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")

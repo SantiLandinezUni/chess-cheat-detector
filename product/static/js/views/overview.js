@@ -1,5 +1,5 @@
-// Screen 2: Event overview. KPI tiles, "why not scored" table, score histogram with both thresholds,
-// games by time class, then warnings and unreadable games.
+// Screen 2: Event overview. KPI tiles (with the games expected by chance per tier), the threshold explorer,
+// "why not scored" table, score histogram with both thresholds, games by time class, then file notes.
 "use strict";
 
 (function (FPR) {
@@ -29,12 +29,16 @@
     const flaggedGames = tg.high_risk + tg.elevated;
     const repeated = r.players.filter((p) => p.repeated).length;
     const range = FPR.dateRange(r);
+    const reference = FPR.state.health ? FPR.state.health.reference_shares : null;
+    const ex = FPR.tiers.expected(r, reference, r.thresholds.elevated, r.thresholds.high_risk);
+    const mixText = reference ? FPR.tiers.mixText(r, reference) : null;
+    const expectedSub = (v) => (ex ? `about ${FPR.tiers.fmtExpected(v)} expected for ${mixText}` : null);
 
     FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {},
           el("h1", {}, FPR.eventName(r)),
-          el("p", { class: "sub" }, [range, `${FPR.int(s.games)} games`, `${FPR.int(s.players)} players`,
+          el("p", { class: "sub" }, [FPR.eventNote(r), range, `${FPR.int(s.games)} games`, `${FPR.int(s.players)} players`,
             r.pseudonymised ? "names hidden" : "names shown"].filter(Boolean).join(" · "))),
         el("div", { class: "btn-row" },
           el("button", { class: "btn", type: "button", onclick: () => window.print() }, "Print"),
@@ -45,12 +49,19 @@
         tile("Games scored", `${FPR.int(s.games_scored)} / ${FPR.int(s.games)}`,
           `${FPR.share(s.games_scored, s.games, 0)} of the upload`),
         tile(el("span", {}, FPR.badge("high_risk")), FPR.int(tg.high_risk),
-          `games at or above ${FPR.score(r.thresholds.high_risk)}`, tg.high_risk > 0),
+          [`games at or above ${FPR.score(r.thresholds.high_risk)}`, el("br"),
+            el("span", { class: "expected", "data-tier": "high_risk" }, expectedSub(ex && ex.high_risk))], tg.high_risk > 0),
         tile(el("span", {}, FPR.badge("elevated")), FPR.int(tg.elevated),
-          `games from ${FPR.score(r.thresholds.elevated)} to ${FPR.score(r.thresholds.high_risk)}`),
+          [`games from ${FPR.score(r.thresholds.elevated)} to ${FPR.score(r.thresholds.high_risk)}`, el("br"),
+            el("span", { class: "expected", "data-tier": "elevated" }, expectedSub(ex && ex.elevated))]),
         tile("Players flagged in 2+ games", FPR.int(repeated), "elevated or high risk more than once"),
         tile("Not scored", FPR.int(s.player_games - s.player_games_scored),
           `player-games of ${FPR.int(s.player_games)}; reasons below`)),
+
+      ex ? el("p", { class: "reference-line small muted" }, FPR.icon("info"), " ", FPR.tiers.referenceLine(reference),
+        ex.missing.length ? ` No reference for: ${ex.missing.join(", ")} (left out of the expected counts).` : null) : null,
+
+      FPR.thresholdPanel({ id: "explore-overview" }),
 
       el("div", { class: "grid grid-2" },
         histogramCard(r), timeClassCard(r)),

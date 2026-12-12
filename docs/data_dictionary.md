@@ -1,6 +1,6 @@
 # Data Dictionary — Chess Cheat Detector (Part 1)
 
-Version 1.6 · Last updated 11 Dec 2026 (Part 2: product prototype "Fair-Play Review", §12 P1–P4 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
+Version 1.7 · Last updated 12 Dec 2026 (§12 P2: game-level shares and curves per time class, games expected by chance, event title, threshold explorer; v1.6: product prototype "Fair-Play Review", §12 P1–P4 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
 
 This file is the single source of truth for every dataset in the project. Code must match it; when code changes a column, update this file in the same commit.
 
@@ -772,6 +772,10 @@ The level `game` rows of L10 (`lake/baselines`, month 2026-10, computed 23 Nov 2
 
 Share of the serving_v2 full day (2026-10-22, run `38028-day2026-10-22-nopacing-c4`, 6,107,430 player-games) per product tier, by `product/measure_tiers.py` (inside `srun`); shown on the "How scores work" page. Aggregates only. Fields: `source`, `run_id`, `rule_version`, `thresholds`, then for `player_games`, `games` (game score = higher of its two players) and `by_time_class.<tc>.player_games`: `rows`, `scored`, `high_risk`, `elevated`, `share_scored_high_risk`, `share_scored_elevated`, `share_scored_at_or_above_elevated` (shares of scored rows), and `measured_at`. Measured 11 Dec 2026: 0.67% of scored player-games are high risk (≥ 1.0) and 2.35% elevated (0.75–1.0), 3.03% together; per game 1.25% and 4.23%.
 
+Added 12 Dec 2026 (same day, same thresholds; earlier fields unchanged), per time class: `by_time_class.<tc>.games` (the same counts and shares at game level) and `by_time_class.<tc>.games_curve` = {`step` 0.05, `max` 5.0, `scored`, `at_or_above`: 101 integers, `at_or_above[k]` = scored games of that class with game score ≥ k × 0.05}, plus `curve_note`. Blitz games: 1,370,133 scored, 0.55% high risk, 3.92% elevated; bullet 2.68% and 5.74%; rapid 0.18% and 2.04%; classical 0.02% and 0.59%; ultrabullet 2.53% and 4.65%.
+
+**Games expected by chance** (Overview tiles and threshold explorer, computed in the browser by `product/static/js/tiers.js`): expected games at or above *t* = Σ over the upload's time classes of (scored games of that class in the upload) × `at_or_above[t / 0.05]` / `scored` of that class (linear between grid points when *t* is not on the grid). Expected elevated = expected at the elevated threshold − expected at the high-risk threshold. Each class uses its own rate, never the all-games rate; classes without a curve are left out and named. Observed counts come from the loaded game scores (`risk_score ≥ t`).
+
 ### P3 — `data/demo/demo_event.pgn` (git-ignored; built on the cluster, copied to the laptop with `scp`)
 
 Built by `product/build_demo_event.py` (inside `srun`) from the Part 1 sample `data/raw/lichess_2026-09_sample.pgn`: blitz games with clocks, no BOT, at least 20 plies; the largest blitz arena with at least 150 such games (11 Dec 2026: 971 games, 397 players), otherwise the games of the 60 most active blitz players (fixed seed, at most 400 games). Never selected by score. Players renamed `Player 001`, `Player 002`, … consistently; only the headers `Event`, `White`, `Black`, `Result`, `UTCDate`, `UTCTime`, `WhiteElo`, `BlackElo`, `WhiteRatingDiff`, `BlackRatingDiff`, `ECO`, `Opening`, `TimeControl`, `Termination` are kept (so no `Site`, title, ID or link header); comments keep only `[%clk]` and `[%eval]`; `Event` = `Demo Blitz Event`; dates moved to 14 Mar 2030, keeping the games' relative times. The builder checks the output for source usernames, Site IDs and links and writes nothing if any is found.
@@ -864,6 +868,10 @@ Top level: `product` (`name`, `tagline`), `rule_version`, `baselines` (`file`, `
 | `first_ply_elevated`, `first_ply_high_risk` | int | First ply at which the running score reached each threshold |
 | `player_flagged_in_upload`, `player_repeated_flag` | int, bool | Flagged games of this player in the upload; flagged in 2+ games |
 | `elevated_threshold`, `high_risk_threshold`, `rule_version`, `baselines` | float, float, string, string | Settings the scores were computed with |
+
+**Event title** (Overview, event bar, print header, CSV file name): the `Event` value when every game shares it; otherwise the uploaded file's name with "N events in this file" (a missing `Event` counts as "Uploaded event").
+
+**Threshold explorer**: moving the sliders recomputes the counts above in the browser and changes nothing else; "Apply to all screens" re-scores the same upload through `POST /api/v1/score` (or `/api/v1/demo`) with `elevated_threshold` and `high_risk_threshold`, so tiers, reasons and first crossings come from the server.
 
 The printed "arbiter report" is the print stylesheet on the existing screens (no separate file): a header with the event, generation time, thresholds, rule version and the decision-support note.
 

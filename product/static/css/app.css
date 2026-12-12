@@ -152,7 +152,9 @@ select, input[type="search"], input[type="text"] {
 .note { display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; color: var(--ink-2); background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
 .note-icon { flex: none; width: 18px; height: 18px; color: var(--ink-2); margin-top: 1px; }
 .status { margin-top: 16px; min-height: 1.5em; font-size: 0.92rem; }
-.status.is-error { color: var(--status-critical); }
+.status.is-error { color: var(--ink); background: color-mix(in srgb, var(--status-critical) 10%, transparent);
+  border-left: 3px solid var(--status-critical); border-radius: 6px; padding: 10px 12px; }
+.demo-missing { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; }
 .status pre { white-space: pre-wrap; background: var(--surface-2); padding: 8px 10px; border-radius: 6px; color: var(--ink); font-size: 0.82rem; }
 .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -3px; margin-right: 8px; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -272,6 +274,28 @@ details.table-view table { margin-top: 8px; }
 .prose table { margin: 10px 0; }
 .spaced { margin-top: 20px; }
 
+/* ---------- expected by chance, threshold explorer ---------- */
+.tile-sub .expected { color: var(--ink-2); }
+.reference-line { display: flex; gap: 6px; align-items: flex-start; margin: -6px 0 20px; max-width: 980px; }
+.explore { margin-bottom: 20px; }
+.explore-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 28px; align-items: start; }
+@media (max-width: 900px) { .explore-grid { grid-template-columns: minmax(0, 1fr); } }
+.explore-sliders { display: flex; flex-direction: column; gap: 14px; }
+.explore-sliders label.field > span { font-size: 0.88rem; color: var(--ink); font-weight: 600; }
+.slider-value { font-variant-numeric: tabular-nums; font-weight: 700; margin-left: 4px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.explore-summary { font-size: 0.92rem; }
+.explore-table tr.is-current td { font-weight: 650; background: var(--surface-2); }
+.explore-toggle { margin-bottom: 20px; }
+.explore-toggle > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.92rem; margin-bottom: 12px; }
+
+/* game page: result kept apart from the tier; what to check next under the reason */
+.result-line { margin-top: 6px; font-size: 0.9rem; color: var(--ink-2); }
+.next-checks { margin-top: 12px; font-size: 0.88rem; }
+.next-checks h4 { margin: 0 0 4px; font-size: 0.88rem; }
+.next-checks ul { margin: 0 0 6px; padding-left: 18px; }
+.next-checks li { margin: 4px 0; }
+
 /* ---------- print: the arbiter report is any screen, printed ---------- */
 .print-only { display: none; }
 @media print {
@@ -285,7 +309,7 @@ details.table-view table { margin-top: 8px; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; font-size: 10.5pt; }
   .topbar, .event-bar, .nav, .footer, .filters, .btn, .btn-row, .crumb, .link-btn, .skip-link,
-  details.table-view, .switch, input, select { display: none !important; }
+  details.table-view, .switch, input, select, .explore, .explore-toggle { display: none !important; }
   .print-only { display: block; }
   .print-header { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 16px; font-size: 9.5pt; color: var(--ink-2); }
   .print-title { font-size: 14pt; font-weight: 700; color: #000; margin-bottom: 2px; }

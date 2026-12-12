@@ -21,7 +21,29 @@
         p.player_ref ? playerFlagHint(p) : null),
       facts,
       el("div", { class: "reason-box" }, el("strong", {}, p.risk_score === null ? "Not scored: " : "Main reason: "),
-        p.risk_score === null ? p.not_scored_label : p.main_reason));
+        p.risk_score === null ? p.not_scored_label : p.main_reason),
+      nextChecks(p));
+  }
+
+  /** For a flagged player-game: one "What to check next" line per timing term that adds to the score. */
+  function nextChecks(p) {
+    if (p.tier !== "high_risk" && p.tier !== "elevated") return null;
+    const reasons = (p.terms || []).filter((t) => t.contribution > 0 && FPR.NEXT_CHECKS[t.feature])
+      .sort((a, b) => b.contribution - a.contribution);
+    if (!reasons.length) return null;
+    return el("div", { class: "next-checks" },
+      el("h4", {}, "What to check next"),
+      el("ul", {}, reasons.map((t) => el("li", {},
+        el("strong", {}, `${FPR.REASON_SHORT[t.feature]}: `), FPR.NEXT_CHECKS[t.feature]))),
+      el("p", { class: "muted small" }, "A flag is a reason for the arbiter to review the game, not proof of anything."));
+  }
+
+  /** "Result: 1-0 · Termination: normal", kept apart from the tier badge. */
+  function resultLine(h) {
+    const parts = [];
+    if (h.result) parts.push(`Result: ${h.result}`);
+    if (h.termination) parts.push(`Termination: ${h.termination.toLowerCase()}`);
+    return parts.length ? el("p", { class: "result-line" }, parts.join(" · ")) : null;
   }
 
   function playerFlagHint(p) {
@@ -147,7 +169,7 @@
     const meta = [
       h.date ? `${h.date.replaceAll(".", "-")}${h.time ? ` ${h.time} UTC` : ""}` : null,
       h.time_control ? `${h.time_control}${h.time_class ? ` (${h.time_class})` : ""}` : null,
-      h.result ? `Result ${h.result}` : null, h.termination, h.opening ? `${h.eco ? h.eco + " " : ""}${h.opening}` : null,
+      h.opening ? `${h.eco ? h.eco + " " : ""}${h.opening}` : null,
       h.round ? `Round ${h.round}` : null,
     ].filter(Boolean);
     const scored = r.games.filter((g) => g.status === "scored").length;
@@ -159,7 +181,8 @@
       el("div", { class: "page-head" },
         el("div", {},
           el("h1", {}, `Game ${game.index}${h.event ? ` · ${h.event}` : ""}`),
-          el("div", { class: "meta" }, meta.map((m) => el("span", {}, m)))),
+          el("div", { class: "meta" }, meta.map((m) => el("span", {}, m))),
+          resultLine(h)),
         el("div", { class: "headline" },
           el("span", { class: "big" }, FPR.score(game.risk_score)), FPR.badge(game.tier),
           game.status === "scored" ? el("span", { class: "muted small" }, `rank ${game.rank} of ${scored} scored games`) : null,
