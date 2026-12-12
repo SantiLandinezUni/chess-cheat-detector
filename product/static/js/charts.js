@@ -75,22 +75,42 @@
     ctx.restore();
   }
 
-  // ---------- score histogram: scored player-games per 0.25 bin, both thresholds as reference lines ----------
-  FPR.histogram = function histogram(canvas, bins, thresholds) {
-    const t = theme();
+  /** Histogram axis end: max(2.0, the highest non-empty bin's upper edge), and always one bin past the high-risk line. */
+  FPR.histogramMax = function histogramMax(bins, thresholds) {
     const width = bins.length ? bins[0].hi - bins[0].lo : 0.25;
+    const used = bins.filter((b) => b.player_games > 0);
+    const top = used.length ? used[used.length - 1].hi : 0;
+    const pastHigh = Math.ceil(thresholds.high_risk / width - 1e-9) * width + width;
+    return Math.max(2.0, top, pastHigh);
+  };
+
+  // ---------- score histogram: scored player-games per 0.25 bin, both thresholds as reference lines ----------
+  FPR.histogram = function histogram(canvas, allBins, thresholds) {
+    const t = theme();
+    const width = allBins.length ? allBins[0].hi - allBins[0].lo : 0.25;
+    const axisMax = FPR.histogramMax(allBins, thresholds);
+    const bins = allBins.filter((b) => b.hi <= axisMax + 1e-9);
     const thresholdLines = {
       id: "thresholdLines",
       afterDatasetsDraw(chart) {
-        const x = chart.scales.x, y = chart.scales.y, ctx = chart.ctx;
+        const x = chart.scales.x, y = chart.scales.y, ctx = chart.ctx, area = chart.chartArea;
         const step = x.getPixelForValue(1) - x.getPixelForValue(0);
         const at = (v) => x.getPixelForValue(0) - step / 2 + (v / width) * step;
-        const lines = [["Elevated", thresholds.elevated, "right"], ["High risk", thresholds.high_risk, "left"]];
-        for (const [name, v, align] of lines) {
+        // labels sit in the padding above the plot, one row each, to the right of their line; a label that would
+        // run past the right edge goes left of its line, and none starts left of the plot (so never on the y axis)
+        const lines = [["Elevated", thresholds.elevated, area.top - 30], ["High risk", thresholds.high_risk, area.top - 16]];
+        for (const [name, v, rowY] of lines) {
           const px = at(v);
-          dashed(ctx, t, px, y.top, px, y.bottom);
-          // elevated labels to the left of its line, high risk to the right: they never collide
-          text(ctx, t, `${name} ${FPR.score(v)}`, px + (align === "left" ? 5 : -5), y.top + 2, align, "top", 600);
+          dashed(ctx, t, px, rowY, px, y.bottom);
+          const label = `${name} ${FPR.score(v)}`;
+          ctx.save();
+          ctx.font = `600 11px ${t.font}`;
+          const w = ctx.measureText(label).width || 0;
+          ctx.restore();
+          let lx = px + 5;
+          if (lx + w > area.right) lx = px - 5 - w;
+          lx = Math.max(lx, area.left + 4);
+          text(ctx, t, label, lx, rowY, "left", "top", 600);
         }
       },
     };
@@ -106,9 +126,9 @@
       },
       options: {
         ...baseOptions(t),
-        layout: { padding: { top: 18 } },
+        layout: { padding: { top: 34 } },
         scales: {
-          x: { ...axis(t, "Risk score (0–5)"), grid: { display: false }, ticks: { ...axis(t).ticks, maxRotation: 0, autoSkip: true, autoSkipPadding: 12 } },
+          x: { ...axis(t, "Risk score"), grid: { display: false }, ticks: { ...axis(t).ticks, maxRotation: 0, autoSkip: true, autoSkipPadding: 12 } },
           y: { ...axis(t, "Player-games"), beginAtZero: true, ticks: { ...axis(t).ticks, precision: 0 } },
         },
         plugins: {

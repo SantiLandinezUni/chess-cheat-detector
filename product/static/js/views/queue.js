@@ -30,8 +30,8 @@
       el("td", {}, FPR.badge(game.tier)),
       el("td", { class: "num score" }, FPR.score(game.risk_score)),
       el("td", {}, FPR.meter(p ? p.confidence : null)),
-      el("td", {}, p ? FPR.playerLink(p, true) : el("span", { class: "muted" }, "–"),
-        p && p.elo ? el("span", { class: "muted small" }, ` ${p.elo}`) : null),
+      el("td", { class: "player-cell" }, p ? FPR.playerLink(p, true) : el("span", { class: "muted" }, "–")),
+      el("td", { class: "num muted" }, p && p.elo ? p.elo : "–"),
       el("td", {}, game.headers.time_class || el("span", { class: "muted" }, "unknown")),
       el("td", { class: "reason" }, reason),
       el("td", { class: "num muted" }, `#${game.index}`),
@@ -63,13 +63,13 @@
       FPR.clear(tbody);
       FPR.clear(more);
       if (!shown.length) {
-        tbody.append(el("tr", {}, el("td", { colspan: "9", class: "empty" }, "No games match these filters.")));
+        FPR.add(tbody, el("tr", {}, el("td", { colspan: "10", class: "empty" }, "No games match these filters.")));
       }
-      shown.slice(0, f.limit).forEach((g) => tbody.append(row(g)));
-      FPR.clear(count).append(`Showing ${FPR.int(Math.min(shown.length, f.limit))} of ${FPR.int(shown.length)} games`
+      shown.slice(0, f.limit).forEach((g) => FPR.add(tbody, row(g)));
+      FPR.add(FPR.clear(count), `Showing ${FPR.int(Math.min(shown.length, f.limit))} of ${FPR.int(shown.length)} games`
         + (shown.length !== r.games.length ? ` (${FPR.int(r.games.length)} in the upload)` : ""));
       if (shown.length > f.limit) {
-        more.append(el("button", { class: "btn", type: "button", onclick: () => { f.limit += 200; draw(); } },
+        FPR.add(more, el("button", { class: "btn", type: "button", onclick: () => { f.limit += 200; draw(); } },
           `Show ${FPR.int(Math.min(200, shown.length - f.limit))} more`));
       }
     }
@@ -83,7 +83,7 @@
     search.addEventListener("input", () => { f.limit = 200; draw(); });
 
     const tg = r.summary.tiers_games;
-    main.append(
+    FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {},
           el("h1", {}, "Review queue"),
@@ -103,7 +103,7 @@
           el("table", { class: "queue-table" },
             el("thead", {}, el("tr", {},
               el("th", { class: "num" }, "Rank"), el("th", {}, "Tier"), el("th", { class: "num" }, "Score"),
-              el("th", {}, "Confidence"), el("th", {}, "Player concerned"), el("th", {}, "Time class"),
+              el("th", {}, "Confidence"), el("th", {}, "Player concerned"), el("th", { class: "num" }, "Rating"), el("th", {}, "Time class"),
               el("th", {}, "Main reason"), el("th", { class: "num" }, "Game"), el("th", {}, el("span", { class: "visually-hidden" }, "Open")))),
             tbody)),
         more));

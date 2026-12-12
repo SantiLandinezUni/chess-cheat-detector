@@ -34,14 +34,14 @@
   FPR.views.method = function renderMethod(main) {
     const h = FPR.state.health;
     if (!h) {
-      main.append(el("p", {}, "The method page needs the local server (`python -m product`)."));
+      FPR.add(main, el("p", {}, "The method page needs the local server (`python -m product`)."));
       return;
     }
     const m = h.method, t = h.thresholds, ref = h.reference_shares;
     const months = h.baselines.months.join(", ");
     const lowPct = `${Math.round(100 * m.low_clock_share)}%`;
 
-    main.append(
+    FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {}, el("h1", {}, "How scores work"),
           el("p", { class: "sub" }, `Rule ${h.rule_version}: move timing compared with Lichess players of the same rating `

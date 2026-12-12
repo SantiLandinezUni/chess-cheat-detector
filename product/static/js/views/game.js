@@ -14,7 +14,7 @@
         : `${FPR.int(p.n_low_clock_moves)} moves under 10% of the base time`),
       el("dt", {}, "Confidence"), el("dd", {}, FPR.meter(p.confidence)));
     return el("section", { class: "card player-card", "aria-label": `${FPR.SIDE[p.color]} player` },
-      el("h3", {}, el("span", { class: `side-chip ${p.color}`, "aria-hidden": "true" }), FPR.SIDE[p.color]),
+      el("h3", {}, FPR.sideTag(p.color), " player"),
       el("div", { class: "muted small" }, FPR.playerLink(p), p.name && p.player_ref ? el("span", { class: "ref" }, ` · ${p.player_ref.slice(0, 6)}`) : null),
       el("div", { class: "score-line" },
         el("span", { class: "big" }, FPR.score(p.risk_score)), FPR.badge(p.tier),
@@ -70,8 +70,7 @@
   function termsTable(p) {
     const scored = p.risk_score !== null;
     return el("table", { class: "terms-table" },
-      el("caption", {}, el("span", { class: "side" }, el("span", { class: `side-chip ${p.color}`, "aria-hidden": "true" }),
-        `${FPR.SIDE[p.color]} · ${FPR.playerText(p)}`), p.band_label ? el("span", { class: "muted small" }, ` · compared with band ${p.band_label}`) : null),
+      el("caption", {}, el("span", { class: "side" }, FPR.sideTag(p.color), FPR.playerText(p)), p.band_label ? el("span", { class: "muted small" }, ` · compared with band ${p.band_label}`) : null),
       el("thead", {}, el("tr", {},
         el("th", {}, "Timing feature"), el("th", { class: "num" }, "Player"), el("th", { class: "num" }, "Band median"),
         el("th", { class: "num" }, "z"), el("th", { class: "num" }, "Term"), el("th", { class: "num" }, "Contribution"))),
@@ -141,7 +140,7 @@
     const r = FPR.state.result;
     const game = FPR.gameByRef(params.ref);
     if (!game) {
-      main.append(el("p", {}, "This game is not in the current results. ", el("a", { href: "#/queue" }, "Back to the review queue")));
+      FPR.add(main, el("p", {}, "This game is not in the current results. ", el("a", { href: "#/queue" }, "Back to the review queue")));
       return;
     }
     const h = game.headers;
@@ -155,7 +154,7 @@
     const hasTimeline = [game.players.white, game.players.black]
       .some((p) => (p.running || []).some((pt) => pt.risk_score !== null));
 
-    main.append(
+    FPR.add(main,
       el("a", { class: "crumb", href: "#/queue" }, "← Review queue"),
       el("div", { class: "page-head" },
         el("div", {},

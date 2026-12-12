@@ -36,7 +36,7 @@
     if (!r) { bar.hidden = true; return; }
     const s = r.summary;
     bar.hidden = false;
-    bar.append(el("div", { class: "wrap event-bar-inner" },
+    FPR.add(bar, el("div", { class: "wrap event-bar-inner" },
       el("span", {}, el("strong", {}, FPR.eventName(r))),
       el("span", {}, FPR.state.source ? FPR.state.source.name : "Upload"),
       el("span", {}, `${FPR.int(s.games)} games, ${FPR.int(s.games_scored)} scored`),
@@ -72,7 +72,7 @@
       FPR.views.upload(main, { notice: "Upload a PGN file or load the demo event first. Results are kept only in this "
         + "browser tab, so a reload starts over." });
     } else {
-      main.append(printHeader());
+      FPR.add(main, printHeader());
       FPR.views[name](main, params);
     }
     document.title = `${titleOf(name)} · ${FPR.state.health ? FPR.state.health.product.name : "Fair-Play Review"}`;

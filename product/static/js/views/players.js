@@ -38,7 +38,7 @@
     const r = FPR.state.result;
     const x = r.players.find((p) => p.player_ref === params.ref);
     if (!x) {
-      main.append(el("p", {}, "This player is not in the current results. ", el("a", { href: "#/players" }, "All players")));
+      FPR.add(main, el("p", {}, "This player is not in the current results. ", el("a", { href: "#/players" }, "All players")));
       return;
     }
     const rows = gamesOf(x.player_ref);
@@ -46,7 +46,7 @@
     const reasonCount = flaggedRows.filter(({ p }) => p.main_reason_code === x.main_reason_code).length;
     const display = { name: x.name, player_ref: x.player_ref };
 
-    main.append(
+    FPR.add(main,
       el("a", { class: "crumb", href: "#/players" }, "← Players"),
       el("div", { class: "page-head" },
         el("div", {},
@@ -74,14 +74,15 @@
         el("div", { class: "table-wrap" }, el("table", { class: "queue-table" },
           el("thead", {}, el("tr", {},
             el("th", {}, "Tier"), el("th", { class: "num" }, "Score"), el("th", {}, "Confidence"), el("th", {}, "Side"),
-            el("th", {}, "Opponent"), el("th", {}, "Time class"), el("th", {}, "Result"), el("th", {}, "Main reason"),
+            el("th", {}, "Opponent"), el("th", { class: "num" }, "Opp. rating"), el("th", {}, "Time class"), el("th", {}, "Result"), el("th", {}, "Main reason"),
             el("th", { class: "num" }, "Game"))),
           el("tbody", {}, rows.map(({ g, p, opp }) => el("tr", { onclick: (ev) => { if (ev.target.tagName !== "A") location.hash = `#/game/${g.game_ref}`; } },
             el("td", {}, FPR.badge(p.tier)),
             el("td", { class: "num score" }, FPR.score(p.risk_score)),
             el("td", {}, FPR.meter(p.confidence)),
-            el("td", {}, el("span", { class: "side" }, el("span", { class: `side-chip ${p.color}`, "aria-hidden": "true" }), FPR.SIDE[p.color])),
-            el("td", {}, FPR.playerLink(opp), opp.elo ? el("span", { class: "muted small" }, ` ${opp.elo}`) : null),
+            el("td", {}, FPR.sideTag(p.color)),
+            el("td", { class: "player-cell" }, FPR.playerLink(opp)),
+            el("td", { class: "num muted" }, opp.elo ? opp.elo : "–"),
             el("td", {}, g.headers.time_class || "unknown"),
             el("td", {}, resultFor(g, p.color)),
             el("td", { class: "reason" }, p.risk_score === null ? p.not_scored_label : p.main_reason),
@@ -111,9 +112,9 @@
       const shown = r.players.filter((x) => (!f.flaggedOnly || x.flagged > 0)
         && (!q || (x.name && x.name.toLowerCase().includes(q)) || x.player_ref.startsWith(q)));
       FPR.clear(tbody);
-      if (!shown.length) tbody.append(el("tr", {}, el("td", { colspan: "7", class: "empty" }, "No players match.")));
+      if (!shown.length) FPR.add(tbody, el("tr", {}, el("td", { colspan: "7", class: "empty" }, "No players match.")));
       for (const x of shown.slice(0, 500)) {
-        tbody.append(el("tr", { onclick: (ev) => { if (ev.target.tagName !== "A") location.hash = `#/player/${x.player_ref}`; } },
+        FPR.add(tbody, el("tr", { onclick: (ev) => { if (ev.target.tagName !== "A") location.hash = `#/player/${x.player_ref}`; } },
           el("td", {}, FPR.playerLink({ name: x.name, player_ref: x.player_ref }), " ", FPR.repeatedBadge(x)),
           el("td", { class: "num" }, FPR.int(x.games)),
           el("td", { class: "num" }, FPR.int(x.games_scored)),
@@ -122,13 +123,13 @@
           el("td", { class: "num score" }, FPR.score(x.max_score)),
           el("td", { class: "reason" }, x.flagged ? x.main_reason : el("span", { class: "muted" }, x.main_reason || "–"))));
       }
-      FPR.clear(count).append(`Showing ${FPR.int(Math.min(shown.length, 500))} of ${FPR.int(shown.length)} players`);
+      FPR.add(FPR.clear(count), `Showing ${FPR.int(Math.min(shown.length, 500))} of ${FPR.int(shown.length)} players`);
     }
     search.addEventListener("input", draw);
     only.addEventListener("change", draw);
 
     const repeated = r.players.filter((x) => x.repeated).length;
-    main.append(
+    FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {}, el("h1", {}, "Players"),
           el("p", { class: "sub" }, `${FPR.int(r.players.length)} players; ${FPR.int(repeated)} flagged in two or more games. `

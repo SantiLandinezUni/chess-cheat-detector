@@ -28,7 +28,7 @@
     function pick(f) {
       if (!f) return;
       file = f;
-      FPR.clear(fileLine).append(`${f.name} · ${(f.size / 1024 / 1024).toFixed(f.size < 1024 * 1024 ? 2 : 1)} MB`);
+      FPR.add(FPR.clear(fileLine), `${f.name} · ${(f.size / 1024 / 1024).toFixed(f.size < 1024 * 1024 ? 2 : 1)} MB`);
       scoreBtn.disabled = busy;
       setStatus("");
       if (f.size > limits.max_upload_mb * 1024 * 1024) {
@@ -40,8 +40,8 @@
     function setStatus(message, isError, extra) {
       FPR.clear(status);
       status.classList.toggle("is-error", !!isError);
-      if (message) status.append(message);
-      if (extra) status.append(extra);
+      if (message) FPR.add(status, message);
+      if (extra) FPR.add(status, extra);
     }
 
     function setBusy(on, what) {
@@ -92,7 +92,7 @@
 
     const pricing = (h && h.pricing) || { per_1000_games_eur: 1, live_events: "monthly minimum" };
 
-    main.append(
+    FPR.add(main,
       el("section", { class: "hero" },
         el("h1", {}, "Screen an event for fair-play review"),
         el("p", {}, "Upload the games of a tournament as PGN. Every game is scored from its move timing and "
