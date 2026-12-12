@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fair-Play Review</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#/upload">
+        <img class="brand-mark" src="/static/img/favicon.svg" alt="" width="28" height="28">
+        <span class="brand-text">
+          <span class="brand-name" id="brand-name">Fair-Play Review</span>
+          <span class="brand-tagline" id="brand-tagline"></span>
+        </span>
+      </a>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="#/upload" data-route="upload">Upload</a>
+        <a href="#/overview" data-route="overview" data-needs-result>Overview</a>
+        <a href="#/queue" data-route="queue" data-needs-result>Review queue</a>
+        <a href="#/players" data-route="players" data-needs-result>Players</a>
+        <a href="#/export" data-route="export" data-needs-result>Export</a>
+        <a href="#/method" data-route="method">How scores work</a>
+      </nav>
+    </div>
+  </header>
+  <div class="event-bar" id="event-bar" hidden></div>
+  <main class="wrap main" id="main" tabindex="-1"></main>
+  <footer class="wrap footer" id="footer">
+    Decision support for arbiters: a high score is a reason to review a game, never proof that a player cheated.
+  </footer>
+  <!-- No inline script: the page runs under Content-Security-Policy default-src 'self' -->
+  <script src="/static/vendor/chart.js/chart.umd.min.js"></script>
+  <script src="/static/js/util.js"></script>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/charts.js"></script>
+  <script src="/static/js/views/upload.js"></script>
+  <script src="/static/js/views/overview.js"></script>
+  <script src="/static/js/views/queue.js"></script>
+  <script src="/static/js/views/game.js"></script>
+  <script src="/static/js/views/players.js"></script>
+  <script src="/static/js/views/method.js"></script>
+  <script src="/static/js/export.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

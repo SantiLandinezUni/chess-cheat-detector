@@ -17,6 +17,11 @@ plotly>=5.20,<6
 sqlalchemy>=2.0,<3
 # Workstream D model and evaluation (src/model/train.py)
 scikit-learn>=1.4,<2
+# Product prototype "Fair-Play Review" (product/, python -m product); httpx for FastAPI's TestClient
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+python-multipart>=0.0.18,<1
+httpx>=0.27,<1
 jupyter
 # Tests (run on the login node: PYTHONPATH=. pytest tests)
 pytest>=8
