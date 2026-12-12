@@ -115,15 +115,23 @@ window.FPR = window.FPR || {};
     return black.risk_score > white.risk_score ? black : white;
   };
 
+  /** Distinct Event values of the upload (a missing Event is filled in as "Uploaded event" by the server). */
+  FPR.events = function events(result) {
+    return [...new Set(result.games.map((g) => g.headers.event || "Uploaded event"))];
+  };
+
+  /** The event's title: the Event every game shares; otherwise the file name (see eventNote). */
   FPR.eventName = function eventName(result) {
-    const counts = new Map();
-    for (const g of result.games) {
-      const e = g.headers.event;
-      if (e) counts.set(e, (counts.get(e) || 0) + 1);
-    }
-    let best = null, n = 0;
-    for (const [e, c] of counts) if (c > n) { best = e; n = c; }
-    return best || "Uploaded event";
+    const events = FPR.events(result);
+    if (events.length === 1) return events[0];
+    const src = FPR.state.source;
+    return (src && src.name) || "Uploaded file";
+  };
+
+  /** "N events in this file" when the games do not share one Event value, else null. */
+  FPR.eventNote = function eventNote(result) {
+    const n = FPR.events(result).length;
+    return n > 1 ? `${FPR.int(n)} events in this file` : null;
   };
 
   FPR.dateRange = function dateRange(result) {
@@ -131,6 +139,21 @@ window.FPR = window.FPR || {};
     if (!dates.length) return null;
     const a = dates[0].replaceAll(".", "-"), b = dates[dates.length - 1].replaceAll(".", "-");
     return a === b ? a : `${a} to ${b}`;
+  };
+
+  /** "What to check next" after a flag, per reason (fixed text; decision support, never a verdict). */
+  FPR.NEXT_CHECKS = {
+    move_time_cv: "Compare with the player's other games in this event; look for even timing on difficult moves "
+      + "(sharp or complex positions), not only on easy ones.",
+    share_moves_under_2s: "Check whether obvious moves (recaptures, forced replies, simple endgames) also took several "
+      + "seconds; compare with the player's usual pace in their other games.",
+    move_time_cv_low_clock: "Replay the moves played under time pressure: were critical moves made at the same steady "
+      + "pace as simple ones? Compare with the player's other games in this event.",
+  };
+  FPR.REASON_SHORT = {
+    move_time_cv: "Unusually even move times",
+    share_moves_under_2s: "Few fast moves",
+    move_time_cv_low_clock: "Even move times on a low clock",
   };
 
   FPR.gameByRef = (ref) => (FPR.state.result ? FPR.state.result.games.find((g) => g.game_ref === ref) : null);

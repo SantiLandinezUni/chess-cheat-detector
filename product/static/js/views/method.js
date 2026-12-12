@@ -31,6 +31,26 @@
         tcs.map((tc) => row(`${tc[0].toUpperCase()}${tc.slice(1)} player-games`, ref.by_time_class[tc].player_games)))));
   }
 
+  function gameRatesTable(ref, t) {
+    if (!ref) return null;
+    const tcs = ["ultrabullet", "bullet", "blitz", "rapid", "classical"]
+      .filter((tc) => ref.by_time_class[tc] && ref.by_time_class[tc].games);
+    if (!tcs.length) return null;
+    return el("div", { class: "table-wrap" }, el("table", {},
+      el("caption", { class: "visually-hidden" }, "Reference game-level rates per time class"),
+      el("thead", {}, el("tr", {}, el("th", {}, "Games, per time class"), el("th", { class: "num" }, "Scored"),
+        el("th", { class: "num" }, `High risk (≥ ${FPR.score(t.high_risk)})`),
+        el("th", { class: "num" }, `Elevated (${FPR.score(t.elevated)}–${FPR.score(t.high_risk)})`),
+        el("th", { class: "num" }, "Expected high risk per 1,000"))),
+      el("tbody", {}, tcs.map((tc) => {
+        const g = ref.by_time_class[tc].games;
+        return el("tr", {}, el("td", {}, `${tc[0].toUpperCase()}${tc.slice(1)}`), el("td", { class: "num" }, FPR.int(g.scored)),
+          el("td", { class: "num" }, FPR.pct(g.share_scored_high_risk, 2)),
+          el("td", { class: "num" }, FPR.pct(g.share_scored_elevated, 2)),
+          el("td", { class: "num" }, (1000 * g.share_scored_high_risk).toFixed(1)));
+      }))));
+  }
+
   FPR.views.method = function renderMethod(main) {
     const h = FPR.state.health;
     if (!h) {
@@ -89,7 +109,15 @@
         el("p", {}, `Measured on every rated Lichess game of one full day (${ref ? FPR.int(ref.games.rows) : "3,055,849"} games, `
           + "22 Oct 2026, scored by our streaming pipeline). Expect a similar share in a typical online event; a much higher share "
           + "is worth noting, a lower one is normal for a strong, careful field."),
-        sharesTable(ref, t)),
+        sharesTable(ref, t),
+        el("h3", { class: "spaced" }, "Games expected by chance"),
+        el("p", {}, "The overview puts each tier's count next to the number of games an event of the same size and time-class "
+          + "mix would have at these reference rates. For each time class it multiplies the event's scored games by the share "
+          + "of scored Lichess games of that class at or above the threshold (game level: the higher of the two players), "
+          + "then adds the classes up. A blitz-only event uses only the blitz rate, never the all-games rate. The threshold "
+          + "explorer recomputes the same numbers at any threshold, from a 0.05 grid of the reference day."),
+        gameRatesTable(ref, t),
+        ref ? el("p", { class: "muted small" }, FPR.tiers.referenceLine(ref)) : null),
 
       section("m-limits", "Limitations",
         el("ul", {},

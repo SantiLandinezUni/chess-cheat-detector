@@ -37,14 +37,31 @@
     const s = r.summary;
     bar.hidden = false;
     FPR.add(bar, el("div", { class: "wrap event-bar-inner" },
-      el("span", {}, el("strong", {}, FPR.eventName(r))),
-      el("span", {}, FPR.state.source ? FPR.state.source.name : "Upload"),
+      el("span", {}, el("strong", {}, FPR.eventName(r)), FPR.eventNote(r) ? el("span", { class: "muted" }, ` · ${FPR.eventNote(r)}`) : null),
+      FPR.state.source && FPR.state.source.name !== FPR.eventName(r) ? el("span", {}, FPR.state.source.name) : null,
       el("span", {}, `${FPR.int(s.games)} games, ${FPR.int(s.games_scored)} scored`),
       el("span", {}, r.pseudonymised ? "Names hidden" : "Names shown"),
-      el("span", {}, `Thresholds: elevated ${FPR.score(r.thresholds.elevated)}, high risk ${FPR.score(r.thresholds.high_risk)}`),
+      el("span", {}, `Thresholds: elevated ${FPR.score(r.thresholds.elevated)}, high risk ${FPR.score(r.thresholds.high_risk)}`
+        + (customThresholds(r) ? " (custom)" : "")),
       el("a", { href: "#/export" }, "Export"),
       el("a", { href: "#/upload" }, "New upload")));
   }
+
+  function customThresholds(r) {
+    const d = FPR.state.health ? FPR.state.health.thresholds : null;
+    return !!d && (d.elevated !== r.thresholds.elevated || d.high_risk !== r.thresholds.high_risk);
+  }
+
+  /** Re-score the current upload with other thresholds (threshold explorer's Apply), then redraw this screen. */
+  FPR.rescore = async function rescore(thresholds) {
+    const src = FPR.state.source;
+    if (!src) throw new Error("Nothing to re-score: upload a file or load the demo event first.");
+    const result = src.kind === "demo" ? await FPR.api.demo(thresholds)
+      : await FPR.api.scoreFile(src.file, src.showNames, thresholds);
+    FPR.state.result = result;
+    FPR.state.explore = { ...result.thresholds };
+    render();
+  };
 
   /** Header of the printed arbiter report (hidden on screen). */
   function printHeader() {
@@ -53,7 +70,7 @@
     const product = h ? h.product.name : "Fair-Play Review";
     return el("div", { class: "print-only print-header" },
       el("div", { class: "print-title" }, `${product}: arbiter report`),
-      r ? el("div", {}, `${FPR.eventName(r)} · ${FPR.int(r.summary.games)} games · scored ${r.generated_at.replace("T", " ").replace("Z", " UTC")}`
+      r ? el("div", {}, `${FPR.eventName(r)}${FPR.eventNote(r) ? ` (${FPR.eventNote(r)})` : ""} · ${FPR.int(r.summary.games)} games · scored ${r.generated_at.replace("T", " ").replace("Z", " UTC")}`
         + ` · thresholds: elevated ${FPR.score(r.thresholds.elevated)}, high risk ${FPR.score(r.thresholds.high_risk)}`
         + ` · rule ${r.rule_version}, baselines ${r.baselines.months.join(", ")}` + (r.pseudonymised ? " · names hidden" : "")) : null,
       el("div", { class: "print-note" }, "Decision support only: a high score is a reason to review a game, never proof that a "

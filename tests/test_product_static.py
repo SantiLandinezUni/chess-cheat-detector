@@ -124,3 +124,12 @@ def test_views_append_through_the_null_safe_helper():
         code = re.sub(r"^\s*//.*$", "", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
         for m in re.finditer(r"(\w+)\.append\(", code):
             assert m.group(1) == "form", f"{path.name}: {m.group(0)} (use FPR.add)"
+
+
+def test_next_check_texts_are_decision_support():
+    """"What to check next" lines: one per flag reason, no wording that says a player cheated."""
+    code = (STATIC / "js" / "util.js").read_text(encoding="utf-8")
+    block = code[code.index("FPR.NEXT_CHECKS"):code.index("FPR.REASON_SHORT")]
+    for reason in ("move_time_cv:", "share_moves_under_2s:", "move_time_cv_low_clock:"):
+        assert reason in block
+    assert not re.search(r"cheat|engine user|guilty", block, re.IGNORECASE)

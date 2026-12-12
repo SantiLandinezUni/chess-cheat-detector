@@ -5,6 +5,10 @@
 (function (FPR) {
   const { el } = FPR;
 
+  const DEMO_MISSING = "Demo event not available on this machine: copy it from the cluster, see README "
+    + "(\"Run the product demo on your laptop\").";
+  const DEMO_FETCH = "mkdir -p data/demo\nscp rust:chess-cheat-detector/data/demo/demo_event.pgn data/demo/";
+
   FPR.views.upload = function renderUpload(main, params) {
     const h = FPR.state.health;
     const limits = h ? h.limits : { max_upload_mb: 20, max_games: 5000 };
@@ -40,6 +44,8 @@
     function setStatus(message, isError, extra) {
       FPR.clear(status);
       status.classList.toggle("is-error", !!isError);
+      if (isError) status.setAttribute("role", "alert");
+      else status.setAttribute("role", "status");
       if (message) FPR.add(status, message);
       if (extra) FPR.add(status, extra);
     }
@@ -56,13 +62,20 @@
       try {
         const result = kind === "demo" ? await FPR.api.demo() : await FPR.api.scoreFile(file, names.checked);
         FPR.state.result = result;
-        FPR.state.source = kind === "demo" ? { kind: "demo", name: "Demo event" } : { kind: "file", name: file.name };
+        // the File stays in this tab's memory so "Apply" in the threshold explorer can re-score it
+        FPR.state.source = kind === "demo" ? { kind: "demo", name: "Demo event" }
+          : { kind: "file", name: file.name, file, showNames: names.checked };
+        FPR.state.explore = null;
         FPR.state.filters = { timeClass: "all", tier: "all", search: "", limit: 200 };
         FPR.state.playerFilters = null;
         location.hash = "#/overview";
       } catch (e) {
-        const extra = e.fetchHint ? el("pre", {}, e.fetchHint) : null;
-        setStatus(errorText(e), true, extra);
+        if (kind === "demo" && e.status === 404) {
+          setStatus(DEMO_MISSING, true, el("pre", {}, e.fetchHint || DEMO_FETCH));
+        } else {
+          setStatus(errorText(e), true, e.fetchHint ? el("pre", {}, e.fetchHint) : null);
+        }
+        status.scrollIntoView({ block: "nearest" });
       } finally {
         setBusy(false);
       }
@@ -70,7 +83,6 @@
 
     function errorText(e) {
       if (e.status === 413) return `Too large: ${e.message}. Split the event into smaller files.`;
-      if (e.status === 404) return `${e.message} Copy it from the cluster with:`;
       if (e.status === 422) return `The upload was refused: ${e.message}.`;
       return e.message;
     }
@@ -114,6 +126,8 @@
               el("span", {}, "Files are processed in memory and never stored. Results live only in this browser tab: "
                 + "reloading or closing it discards them."))),
           el("div", { class: "btn-row btn-row-spaced" }, scoreBtn, el("span", { class: "muted small" }, "or"), demoBtn),
+          h && h.demo_available === false ? el("p", { class: "muted small demo-missing" }, FPR.icon("info"),
+            ` ${DEMO_MISSING}`) : null,
           status),
         el("aside", { class: "card organisers", "aria-labelledby": "org-title" },
           el("h2", { id: "org-title" }, "For organisers"),
