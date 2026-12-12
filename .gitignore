@@ -229,6 +229,7 @@ logs/
 *.zst
 # Synthetic test fixtures (fake names and Site values) are the only committed PGN
 !tests/fixtures/*.pgn
+!product/demo/*.pgn
 
 # Database dumps from scripts/dump_serving.sh (never commit)
 deliverables/

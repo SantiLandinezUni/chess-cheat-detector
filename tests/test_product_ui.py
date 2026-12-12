@@ -55,8 +55,20 @@ def _responses(tmp_path: Path) -> dict[str, Path]:
     if repo_path(app_module.settings["demo"]["pgn"]).is_file():
         r = client.post("/api/v1/demo", data=UI_OPTIONS)
         assert r.status_code == 200, r.text
+        assert r.json()["demo"]["source"] == "real"
         out["demo"] = tmp_path / "demo.json"
         out["demo"].write_text(r.text, encoding="utf-8")
+    # the synthetic demo, as on a fresh clone: hide the real file for this one request
+    real = app_module.settings["demo"]["pgn"]
+    app_module.settings["demo"]["pgn"] = str(tmp_path / "no_real_demo.pgn")
+    try:
+        r = client.post("/api/v1/demo", data=UI_OPTIONS)
+    finally:
+        app_module.settings["demo"]["pgn"] = real
+    assert r.status_code == 200, r.text
+    assert r.json()["demo"]["source"] == "synthetic"
+    out["synthetic"] = tmp_path / "synthetic.json"
+    out["synthetic"].write_text(r.text, encoding="utf-8")
     health = tmp_path / "health.json"
     health.write_text(client.get("/api/v1/health").text, encoding="utf-8")
     out["_health"] = health
@@ -154,7 +166,7 @@ def test_event_title_for_mixed_and_single_event_files(rendered):
     assert c["event_bar"].count("event.pgn") == 1
     if "demo" in rendered:
         d = rendered["demo"]["checks"]                        # every game shares Event "Demo Blitz Event"
-        assert d["overview_h1"] == "Demo Blitz Event"
+        assert d["overview_h1"] == "Demo Blitz Event Real demo"   # the name, then the demo-source pill
         assert "events in this file" not in d["overview_sub"] + d["event_bar"]
 
 
@@ -228,7 +240,7 @@ def test_threshold_explorer_updates_live_resets_and_applies(rendered):
         assert c["explore_reset"] == c["explore_default"]
         req = c["apply_request"]                              # Apply re-scores with the explorer's values
         assert req["form"]["elevated_threshold"] == "0.75" and req["form"]["high_risk_threshold"] == "1.25"
-        assert req["url"] == ("/api/v1/demo" if label == "demo" else "/api/v1/score")
+        assert req["url"] == ("/api/v1/demo" if label in ("demo", "synthetic") else "/api/v1/score")
         assert c["queue_explorer"] is True
 
 
@@ -239,3 +251,36 @@ def test_what_to_check_next_under_each_flag_reason(rendered):
         c = s["checks"]
         assert c["next_check_boxes"] == c["expected_next_check_boxes"] > 0, label
         assert c["next_check_lines"] == c["expected_next_check_lines"], label
+
+
+# ---------- synthetic demo: labelled wherever the event name appears; upload hint ----------
+
+SYNTHETIC_LABEL = "Synthetic demo: simulated games, some players simulated with engine-like timing, not real players"
+
+
+def test_synthetic_demo_is_labelled_everywhere(rendered):
+    c = rendered["synthetic"]["checks"]
+    assert c["overview_h1"].startswith("Synthetic Demo Event")
+    for key in ("source_overview_h1", "source_event_bar", "source_game_h1", "source_export"):
+        assert c[key] == "Synthetic demo", key
+    assert c["source_tag_title"] == SYNTHETIC_LABEL
+    assert c["source_overview_note"].strip() == SYNTHETIC_LABEL
+    assert c["source_print"] == SYNTHETIC_LABEL
+    assert "synthetic event" in c["upload_demo_source_note"]
+    assert rendered["synthetic"]["response"]["demo"]["label"] == SYNTHETIC_LABEL
+
+
+def test_real_demo_and_uploads_are_labelled_as_such(rendered):
+    if "demo" in rendered:
+        c = rendered["demo"]["checks"]
+        assert c["source_overview_h1"] == c["source_event_bar"] == c["source_game_h1"] == "Real demo"
+        assert c["upload_demo_source_note"] is None
+    for label in ("fixture-names", "fixture-pseudonymised"):
+        c = rendered[label]["checks"]
+        assert c["source_overview_h1"] is None and c["source_overview_note"] is None and c["source_print"] is None
+
+
+def test_upload_page_suggests_exporting_lichess_games(rendered):
+    for s in sessions(rendered).values():
+        assert s["checks"]["upload_hint"] == ("Try your own games: on lichess.org, export a game or a tournament "
+                                              "as PGN with clock times.")

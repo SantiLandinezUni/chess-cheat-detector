@@ -18,6 +18,7 @@
 
   function columns(result) {
     const cols = [
+      ["data_source", () => (result.demo ? `${result.demo.source} demo` : "upload")],
       ["queue_rank", (g) => g.rank], ["game_index", (g) => g.index], ["game_ref", (g) => g.game_ref],
       ["event", (g) => g.headers.event], ["round", (g) => g.headers.round], ["date", (g) => g.headers.date],
       ["time_utc", (g) => g.headers.time], ["time_control", (g) => g.headers.time_control],
@@ -96,7 +97,9 @@
     FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {}, el("h1", {}, "Export"),
-          el("p", { class: "sub" }, "Everything is built in this browser from the results in memory: nothing is sent or stored."))),
+          el("p", { class: "sub" }, "Everything is built in this browser from the results in memory: nothing is sent or stored."),
+          FPR.demoSource(r) ? el("p", { class: "sub" }, FPR.sourceTag(r), " ", FPR.demoSource(r).label,
+            ". The CSV says so in its data_source column.") : null)),
       el("div", { class: "grid grid-2" },
         el("section", { class: "card", "aria-labelledby": "csv-title" },
           el("div", { class: "card-head" }, el("h2", { id: "csv-title" }, "CSV for a spreadsheet")),

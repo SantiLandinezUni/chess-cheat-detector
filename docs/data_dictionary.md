@@ -1,6 +1,6 @@
 # Data Dictionary — Chess Cheat Detector (Part 1)
 
-Version 1.7 · Last updated 12 Dec 2026 (§12 P2: game-level shares and curves per time class, games expected by chance, event title, threshold explorer; v1.6: product prototype "Fair-Play Review", §12 P1–P4 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
+Version 1.8 · Last updated 12 Dec 2026 (§12 P5 synthetic demo event, demo fallback and `demo`/`demo_source` API fields; v1.7: §12 P2: game-level shares and curves per time class, games expected by chance, event title, threshold explorer; v1.6: product prototype "Fair-Play Review", §12 P1–P4 and the API fields; v1.5: workstream D main cross-validated model, §11 M1–M10 and held-out confirmation H1–H4; L14 player risk scores)
 
 This file is the single source of truth for every dataset in the project. Code must match it; when code changes a column, update this file in the same commit.
 
@@ -24,7 +24,7 @@ This file is the single source of truth for every dataset in the project. Code m
 | L14 | Player risk scores (Part 2, workstream D) | Parquet | `src/model/export.py` | `data/lake/scores/player` (never committed) |
 | M1–M10 | Model evaluation results (Part 2, workstream D, main cross-validated model) | CSV | `src/model/{train,families,imbalance,isoforest,calibrate,generalise,figures,export}.py` | `docs/validation_results/model_*.csv` |
 | H1–H4 | Held-out confirmation of the model (Part 2, workstream D) | CSV | `src/model/baseline_heldout.py` | `docs/validation_results/model_{results,feature_families,generalisation,tiers}_heldout.csv` |
-| P1–P4 | Product prototype: baselines, reference tier shares, demo event, CSV export (Part 2, report 7.4) | Parquet, JSON, PGN, CSV | `product/{export_baselines,measure_tiers,build_demo_event}.py` | `product/baselines/`, `product/reference/` (committed), `data/demo/demo_event.pgn` (git-ignored), CSV downloaded by the user |
+| P1–P5 | Product prototype: baselines, reference tier shares, demo event (real P3, synthetic P5), CSV export (Part 2, report 7.4) | Parquet, JSON, PGN, CSV | `product/{export_baselines,measure_tiers,build_demo_event,build_synthetic_demo}.py` | `product/baselines/`, `product/reference/` (committed), `data/demo/demo_event.pgn` (git-ignored), `product/demo/synthetic_event.pgn` (committed), CSV downloaded by the user |
 
 **PostgreSQL schemas:** `core` (analytical, pseudonymized), `ref` (reference, SQL-generated), `restricted` 🔒 (usernames, raw API responses; access limited to the label pipeline).
 
@@ -793,7 +793,7 @@ Built by `product/build_demo_event.py` (inside `srun`) from the Part 1 sample `d
 
 ### API requests
 
-`POST /api/v1/score` (multipart form) and `POST /api/v1/demo` (scores P3, always pseudonymised; same options except `file`, `pgn`, `pseudonymise`; 404 with the `scp` instructions if P3 is missing). `GET /api/v1/health`: rule version, P1 manifest, thresholds, limits, P2, pricing (illustrative), whether P3 is present, and `method`: the scorer's constants (`min_timed_moves` 10, `min_low_clock_moves` 5, `confidence_k` 20, `z_cap` 5, `fast_move_s` 2, `low_clock_share` 0.10, `min_cell_games` 30), which the "How scores work" page shows.
+`POST /api/v1/score` (multipart form) and `POST /api/v1/demo` (scores P3 when it exists on the machine, otherwise P5; always pseudonymised; same options except `file`, `pgn`, `pseudonymise`; the response's `demo` = {`source`: `real` | `synthetic`, `label`: the sentence the front end shows wherever the event name appears}, null for `/api/v1/score`; 404 with the `scp` instructions only if neither P3 nor P5 exists). `GET /api/v1/health`: rule version, P1 manifest, thresholds, limits, P2, pricing (illustrative), `demo_available` (P3 or P5 present) and `demo_source` (`real` when P3 exists, else `synthetic`), and `method`: the scorer's constants (`min_timed_moves` 10, `min_low_clock_moves` 5, `confidence_k` 20, `z_cap` 5, `fast_move_s` 2, `low_clock_share` 0.10, `min_cell_games` 30), which the "How scores work" page shows.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -849,12 +849,17 @@ Top level: `product` (`name`, `tagline`), `rule_version`, `baselines` (`file`, `
 
 **Not-scored reasons** (player-game level): `unreadable_game` (truncated or unparseable), `missing_header` (Result, White, Black or TimeControl), `missing_elo`, `invalid_result`, `invalid_time_control`, `multi_period_time_control`, `non_standard_variant` (a `Variant` header other than standard), `same_player`, `correspondence`, `bot_game`, `no_moves` (the population rules of the replay producer and §9), `no_clock` (no timed move), `too_few_timed_moves` (fewer than 10), `no_baseline` (no usable P1 cell for the band × time class).
 
+### P5 — `product/demo/synthetic_event.pgn` (committed; simulated, nothing derived from real games)
+
+Built by `python -m product.build_synthetic_demo` (fixed seed 20310308: the same bytes on every run, checked by `tests/test_product_synthetic_demo.py`). 300 rated blitz games (`180+0` and `180+2`), 10 rounds of 30, between 60 players "Synthetic Player 001"…"060" rated 1200–2200; Event "Synthetic Demo Event", Date 2031.03.08 (fictional), no Site. Moves are random legal moves from python-chess (not meant to be good chess). Clock times (`[%clk]`, whole seconds) are simulated from P1's blitz cells per rating band: each honest player-game draws its move-time mean, cv, share of moves under 2 s and length from the band's p05–p95; on a low clock (< 10% of the base time) play gets faster and more erratic, with cv from `move_time_cv_low_clock`. Five planted players (007, 019, 033, 046, 058) get engine-relay-like timing in about 75% of their games: 2–7 quick "book" moves, then even times of 4–7 s (sd about 6%), never under 2 s. Six games carry no clocks ("No clock times" in the not-scored table). Scored with the default thresholds: 293 of 300 games scored; 19 games high risk and 13 elevated; every planted player is flagged in at least 4 games, and 6 of the 55 other players in one game each (elevated). The front end labels it "Synthetic demo: simulated games, some players simulated with engine-like timing, not real players" wherever the event name appears, and the CSV's `data_source` column says `synthetic demo`.
+
 ### P4 — CSV export (built in the browser, downloaded by the user; never written by the server)
 
 `fair-play-review_<event>[_flagged]_<YYYY-MM-DD>.csv`: UTF-8 with BOM, CRLF line ends, one row per player-game (white, then black) in review-queue order; "flagged only" keeps games in the high-risk or elevated tier. Text cells starting with `=`, `+`, `-`, `@`, tab or carriage return get a leading `'` so spreadsheets do not run them as formulas. Built by `FPR.csv.build` in `product/static/js/export.js`.
 
 | Column | Type | Description |
 |---|---|---|
+| `data_source` | string | `upload`, `real demo` (P3) or `synthetic demo` (P5) |
 | `queue_rank`, `game_index`, `game_ref` | int, int, string | Rank in the review queue (highest score first; not-scored games last), 1-based position in the file, synthetic per-upload game reference (`u0000001`; never the original Site) |
 | `event`, `round`, `date`, `time_utc`, `time_control`, `time_class`, `result`, `termination` | string | Game headers after normalisation |
 | `game_status`, `game_risk_score`, `game_tier` | string, float, string | Game-level status, score (max of the two players) and tier |

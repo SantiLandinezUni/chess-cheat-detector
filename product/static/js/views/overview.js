@@ -37,13 +37,16 @@
     FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {},
-          el("h1", {}, FPR.eventName(r)),
+          el("h1", {}, FPR.eventName(r), FPR.afterName(r)),
           el("p", { class: "sub" }, [FPR.eventNote(r), range, `${FPR.int(s.games)} games`, `${FPR.int(s.players)} players`,
             r.pseudonymised ? "names hidden" : "names shown"].filter(Boolean).join(" · "))),
         el("div", { class: "btn-row" },
           el("button", { class: "btn", type: "button", onclick: () => window.print() }, "Print"),
           el("a", { class: "btn", href: "#/export" }, "Export CSV"),
           el("a", { class: "btn btn-primary", href: "#/queue" }, `Open review queue (${FPR.int(flaggedGames)} flagged)`))),
+
+      FPR.demoSource(r) ? el("div", { class: `note source-note source-${FPR.demoSource(r).source}` }, FPR.icon("info"),
+        el("span", {}, FPR.demoSource(r).label)) : null,
 
       el("div", { class: "tiles" },
         tile("Games scored", `${FPR.int(s.games_scored)} / ${FPR.int(s.games)}`,

@@ -37,7 +37,8 @@
     const s = r.summary;
     bar.hidden = false;
     FPR.add(bar, el("div", { class: "wrap event-bar-inner" },
-      el("span", {}, el("strong", {}, FPR.eventName(r)), FPR.eventNote(r) ? el("span", { class: "muted" }, ` · ${FPR.eventNote(r)}`) : null),
+      el("span", { class: "event-name" }, el("strong", {}, FPR.eventName(r)), FPR.afterName(r),
+        FPR.eventNote(r) ? el("span", { class: "muted" }, ` · ${FPR.eventNote(r)}`) : null),
       FPR.state.source && FPR.state.source.name !== FPR.eventName(r) ? el("span", {}, FPR.state.source.name) : null,
       el("span", {}, `${FPR.int(s.games)} games, ${FPR.int(s.games_scored)} scored`),
       el("span", {}, r.pseudonymised ? "Names hidden" : "Names shown"),
@@ -73,6 +74,7 @@
       r ? el("div", {}, `${FPR.eventName(r)}${FPR.eventNote(r) ? ` (${FPR.eventNote(r)})` : ""} · ${FPR.int(r.summary.games)} games · scored ${r.generated_at.replace("T", " ").replace("Z", " UTC")}`
         + ` · thresholds: elevated ${FPR.score(r.thresholds.elevated)}, high risk ${FPR.score(r.thresholds.high_risk)}`
         + ` · rule ${r.rule_version}, baselines ${r.baselines.months.join(", ")}` + (r.pseudonymised ? " · names hidden" : "")) : null,
+      r && FPR.demoSource(r) ? el("div", { class: "print-source" }, FPR.demoSource(r).label) : null,
       el("div", { class: "print-note" }, "Decision support only: a high score is a reason to review a game, never proof that a "
         + "player cheated. The arbiter decides (GDPR Art. 22)."));
   }

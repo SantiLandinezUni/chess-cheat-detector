@@ -28,6 +28,8 @@
       el("div", { class: "dz-sub", id: "dz-sub" },
         `One event per file, with clock times ([%clk]). Up to ${limits.max_upload_mb} MB and ${FPR.int(limits.max_games)} games.`),
       fileLine);
+    const lichessHint = el("p", { class: "muted small upload-hint" },
+      "Try your own games: on lichess.org, export a game or a tournament as PGN with clock times.");
 
     function pick(f) {
       if (!f) return;
@@ -63,7 +65,8 @@
         const result = kind === "demo" ? await FPR.api.demo() : await FPR.api.scoreFile(file, names.checked);
         FPR.state.result = result;
         // the File stays in this tab's memory so "Apply" in the threshold explorer can re-score it
-        FPR.state.source = kind === "demo" ? { kind: "demo", name: "Demo event" }
+        FPR.state.source = kind === "demo"
+          ? { kind: "demo", name: result.demo && result.demo.source === "synthetic" ? "Synthetic demo event" : "Demo event" }
           : { kind: "file", name: file.name, file, showNames: names.checked };
         FPR.state.explore = null;
         FPR.state.filters = { timeClass: "all", tier: "all", search: "", limit: 200 };
@@ -116,6 +119,7 @@
           el("label", { for: "pgn-file", class: "visually-hidden" }, "PGN file"),
           fileInput,
           drop,
+          lichessHint,
           el("div", { class: "upload-options" },
             el("label", { class: "switch", for: "show-names" }, names, el("span", { class: "track", "aria-hidden": "true" }),
               el("span", {}, el("strong", {}, "Show player names from the file"),
@@ -128,6 +132,9 @@
           el("div", { class: "btn-row btn-row-spaced" }, scoreBtn, el("span", { class: "muted small" }, "or"), demoBtn),
           h && h.demo_available === false ? el("p", { class: "muted small demo-missing" }, FPR.icon("info"),
             ` ${DEMO_MISSING}`) : null,
+          h && h.demo_source === "synthetic" ? el("p", { class: "muted small demo-source" }, FPR.icon("info"),
+            " On this machine the demo is the synthetic event: simulated games, some players simulated with engine-like "
+            + "timing, not real players.") : null,
           status),
         el("aside", { class: "card organisers", "aria-labelledby": "org-title" },
           el("h2", { id: "org-title" }, "For organisers"),

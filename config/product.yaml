@@ -30,8 +30,14 @@ limits:
   max_upload_mb: 20
   max_games: 5000
 
+# "Load demo event": the real demo (pseudonymised Lichess games) when it exists on this machine, otherwise the
+# committed synthetic one (simulated games, nothing derived from real games). The response says which (demo.source).
 demo:
   pgn: data/demo/demo_event.pgn   # git-ignored; built on the cluster by product/build_demo_event.py
+  synthetic_pgn: product/demo/synthetic_event.pgn   # committed; built by product/build_synthetic_demo.py
+  labels:
+    real: "Demo event: real Lichess blitz games, players renamed and pseudonymised"
+    synthetic: "Synthetic demo: simulated games, some players simulated with engine-like timing, not real players"
   fetch_hint: "scp rust:chess-cheat-detector/data/demo/demo_event.pgn data/demo/   (rust = the cluster login node in your ~/.ssh/config; run from the repo root after mkdir -p data/demo)"
 
 # Illustrative only (report 7.4): not market research and not an offer.

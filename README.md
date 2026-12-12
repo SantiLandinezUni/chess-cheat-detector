@@ -129,14 +129,23 @@ cd chess-cheat-detector
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-mkdir -p data/demo
-scp rust:chess-cheat-detector/data/demo/demo_event.pgn data/demo/   # optional: the demo event (see below)
 python -m product
 ```
 
 Then open <http://127.0.0.1:8000>. Stop the server with Ctrl+C.
 
-- **Demo event.** "Load demo event" scores `data/demo/demo_event.pgn` (971 blitz games from the September 2026 sample, with players renamed to Player 001... and no Lichess IDs). It is git-ignored and built on the cluster with `product/build_demo_event.py`. The `scp` line needs the `rust` entry in `~/.ssh/config` from [cluster/README.md](cluster/README.md). Without the file, the rest of the app still works with your own PGN files.
+- **Demo event.** "Load demo event" works from a fresh clone. It scores the real demo `data/demo/demo_event.pgn` when that file exists on the machine, and otherwise the committed **synthetic demo** `product/demo/synthetic_event.pgn`. Every screen that shows the event name says which one was loaded, and so does the `/api/v1/demo` response (`demo.source`).
+  - *Synthetic demo* (committed): 300 simulated blitz games between "Synthetic Player 001…060", built by `python -m product.build_synthetic_demo` (fixed seed, same bytes every run). The moves are random legal moves. The clock times are simulated from the committed baselines, and five players are simulated with engine-like timing so the queue has clear examples. Nothing in it comes from real games.
+  - *Real demo* (never in git): 971 blitz games from the September 2026 Lichess sample, players renamed to Player 001… and no Lichess IDs. It is built on the cluster with `product/build_demo_event.py`, and `data/` is git-ignored. To use it on your laptop: `mkdir -p data/demo && scp rust:chess-cheat-detector/data/demo/demo_event.pgn data/demo/` (needs the `rust` entry in `~/.ssh/config` from [cluster/README.md](cluster/README.md)), then restart `python -m product`.
+- **Real demo in the submission.** The real demo goes only into the private submission zip, never into git. Build the zip from the folder that contains the repo: `git archive` packs only tracked files (so no `data/`, `.env` or logs), then `zip` adds the one real file at the path the app looks for:
+
+  ```bash
+  git -C chess-cheat-detector archive --format=zip --prefix=chess-cheat-detector/ -o ../submission.zip HEAD
+  zip submission.zip chess-cheat-detector/data/demo/demo_event.pgn
+  unzip -l submission.zip | grep demo_event          # chess-cheat-detector/data/demo/demo_event.pgn
+  git -C chess-cheat-detector check-ignore data/demo/demo_event.pgn   # prints the path: git still ignores it
+  ```
+- **Try your own games.** On lichess.org, export a game or a tournament as PGN with clock times and upload it.
 - **Offline.** Every page, including the API docs at <http://127.0.0.1:8000/docs>, uses only vendored files (`product/static/vendor/`), so the demo runs without internet.
 - **Tests** (optional): `PYTHONPATH=. pytest tests -k product`.
 - **Settings** (tiers, limits, product name) are in `config/product.yaml`. The API fields are in [docs/data_dictionary.md](docs/data_dictionary.md) section 12.

@@ -5,7 +5,9 @@ Endpoints (schemas in product/schemas.py, fields in data dictionary §12):
   POST /api/v1/score   multipart form: exactly one of `file` (PGN upload) or `pgn` (text); options
                        pseudonymise (default true), include_moves, include_running (default false),
                        high_risk_threshold, elevated_threshold (per-request overrides)
-  POST /api/v1/demo    scores data/demo/demo_event.pgn, always pseudonymised (same options otherwise)
+  POST /api/v1/demo    scores data/demo/demo_event.pgn (real, pseudonymised) when it exists, otherwise the
+                       committed synthetic event product/demo/synthetic_event.pgn; always pseudonymised (same
+                       options otherwise); the response's `demo` says which file was used
 
 Uploads are processed in memory only: the body is read here with a byte cap (413 above the limit) and
 parsed with python-multipart's low-level parser into memory, never spooled to a temporary file, and
@@ -205,6 +207,16 @@ ERROR_RESPONSES = {413: {"description": "upload over the size or game limit"},
                    422: {"description": "neither or both of file and pgn, or an invalid option"}}
 
 
+def demo_file() -> tuple[str | None, Path | None]:
+    """("real", path) when data/demo/demo_event.pgn exists, else ("synthetic", path) for the committed synthetic
+    event, else (None, None)."""
+    for source, key in (("real", "pgn"), ("synthetic", "synthetic_pgn")):
+        path = repo_path(settings["demo"][key]) if settings["demo"].get(key) else None
+        if path is not None and path.is_file():
+            return source, path
+    return None, None
+
+
 @app.get("/api/v1/health", response_model=Health, summary="Service status, rule version, baselines and thresholds")
 def health() -> dict[str, Any]:
     _, manifest = product_baselines()
@@ -214,7 +226,7 @@ def health() -> dict[str, Any]:
         "thresholds": {"elevated": settings["tiers"]["elevated"], "high_risk": settings["tiers"]["high_risk"]},
         "limits": settings["limits"], "baselines": manifest,
         "reference_shares": json.loads(shares_path.read_text(encoding="utf-8")) if shares_path.exists() else None,
-        "pricing": settings["pricing"], "demo_available": repo_path(settings["demo"]["pgn"]).exists(),
+        "pricing": settings["pricing"], "demo_available": demo_file()[0] is not None, "demo_source": demo_file()[0],
         "method": METHOD,
     }
 
@@ -237,17 +249,19 @@ async def score(request: Request) -> dict[str, Any]:
 
 
 @app.post("/api/v1/demo", response_model=ScoreResponse, responses={404: {"description": "demo file missing"}},
-          summary="Score the demo event (always pseudonymised)",
+          summary="Score the demo event: the real one if present, else the synthetic one (always pseudonymised)",
           openapi_extra={"requestBody": {"required": False,
                                          "content": {"multipart/form-data": {"schema": DEMO_FORM_SCHEMA}}}})
 async def demo(request: Request) -> dict[str, Any]:
     form = await read_form(request)
-    path = repo_path(settings["demo"]["pgn"])
-    if not path.exists():
-        raise HTTPException(404, {"message": f"demo file {settings['demo']['pgn']} not found. Copy it from the "
-                                             "cluster, where product/build_demo_event.py builds it.",
+    source, path = demo_file()
+    if path is None:
+        raise HTTPException(404, {"message": f"no demo file: neither {settings['demo']['pgn']} nor "
+                                             f"{settings['demo'].get('synthetic_pgn')} exists.",
                                   "fetch": settings["demo"]["fetch_hint"]})
-    return await run_scoring(path.read_bytes(), True, options(form))
+    result = await run_scoring(path.read_bytes(), True, options(form))
+    result["demo"] = {"source": source, "label": settings["demo"]["labels"][source]}
+    return result
 
 
 @app.get("/docs", include_in_schema=False)

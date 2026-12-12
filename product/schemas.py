@@ -189,6 +189,12 @@ class ErrorItem(BaseModel):
     detail: str = Field(description="parser message, player names replaced with <player>")
 
 
+class DemoInfo(BaseModel):
+    source: Literal["real", "synthetic"] = Field(description="real: data/demo/demo_event.pgn (pseudonymised Lichess "
+                                                             "games); synthetic: product/demo/synthetic_event.pgn")
+    label: str = Field(description="sentence the front end shows wherever the event name appears")
+
+
 class ScoreResponse(BaseModel):
     product: ProductInfo
     rule_version: str
@@ -200,6 +206,7 @@ class ScoreResponse(BaseModel):
     games: list[Game] = Field(description="review queue: highest risk first, not scored last")
     players: list[PlayerSummary]
     errors: list[ErrorItem]
+    demo: DemoInfo | None = Field(default=None, description="set by /api/v1/demo only: which demo file was scored")
 
 
 class Limits(BaseModel):
@@ -228,4 +235,6 @@ class Health(BaseModel):
                                                        "serving_v2 full day (2026-10-22)")
     pricing: dict
     demo_available: bool
+    demo_source: Literal["real", "synthetic"] | None = Field(
+        description="what \"Load demo event\" scores on this machine (real when data/demo/demo_event.pgn exists)")
     method: Method = Field(description="constants of the scoring rule (src/streaming/scorer.py)")

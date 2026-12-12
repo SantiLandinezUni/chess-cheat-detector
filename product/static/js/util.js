@@ -128,6 +128,20 @@ window.FPR = window.FPR || {};
     return (src && src.name) || "Uploaded file";
   };
 
+  /** Which demo was scored (response field demo), or null for an upload. */
+  FPR.demoSource = (result) => (result && result.demo ? result.demo : null);
+
+  /** Pill shown next to the event name for a demo: "Synthetic demo" / "Real demo", the full sentence as tooltip. */
+  FPR.sourceTag = function sourceTag(result) {
+    const d = FPR.demoSource(result);
+    if (!d) return null;
+    return FPR.el("span", { class: `source-tag source-${d.source}`, title: d.label },
+      d.source === "synthetic" ? "Synthetic demo" : "Real demo");
+  };
+
+  /** [" ", pill] after an event name for a demo; nothing for an upload. */
+  FPR.afterName = (result) => (FPR.demoSource(result) ? [" ", FPR.sourceTag(result)] : null);
+
   /** "N events in this file" when the games do not share one Event value, else null. */
   FPR.eventNote = function eventNote(result) {
     const n = FPR.events(result).length;

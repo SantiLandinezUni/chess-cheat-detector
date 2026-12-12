@@ -180,7 +180,7 @@
       el("a", { class: "crumb", href: "#/queue" }, "← Review queue"),
       el("div", { class: "page-head" },
         el("div", {},
-          el("h1", {}, `Game ${game.index}${h.event ? ` · ${h.event}` : ""}`),
+          el("h1", {}, `Game ${game.index}${h.event ? ` · ${h.event}` : ""}`, FPR.afterName(r)),
           el("div", { class: "meta" }, meta.map((m) => el("span", {}, m))),
           resultLine(h)),
         el("div", { class: "headline" },

@@ -82,8 +82,11 @@ function exerciseChart(config, problems) {
   return drawn;
 }
 
-async function session(label, responseText, health) {
+async function session(label, responseText, healthText) {
   const result = JSON.parse(responseText);
+  // the health a machine would report for this demo: synthetic when only the synthetic file exists
+  const health = JSON.stringify({ ...JSON.parse(healthText),
+    ...(result.demo ? { demo_available: true, demo_source: result.demo.source } : {}) });
   const html = fs.readFileSync(path.join(STATIC, "index.html"), "utf8").replace(/<script[^>]*><\/script>/g, "");
   const dom = new JSDOM(html, { url: "http://127.0.0.1:8000/", runScripts: "outside-only", pretendToBeVisual: true });
   const w = dom.window;
@@ -135,6 +138,8 @@ async function session(label, responseText, health) {
   checks.method_link_enabled_before_upload = !!methodLink && !methodLink.classList.contains("is-disabled")
     && !methodLink.hasAttribute("aria-disabled");
   checks.disabled_links_before_upload = doc.querySelectorAll("#nav a.is-disabled").length;
+  checks.upload_hint = (main().querySelector(".upload-hint") || {}).textContent || null;
+  checks.upload_demo_source_note = (main().querySelector(".demo-source") || {}).textContent || null;
   await visit("#/method", "method before upload");
   checks.method_before_upload_h1 = (main().querySelector("h1") || {}).textContent || null;
   await visit("#/queue", "guarded queue");
@@ -151,6 +156,19 @@ async function session(label, responseText, health) {
   }
   for (let i = 0; i < 10 && w.location.hash !== "#/overview"; i++) await wait();
   checks.after_upload = w.location.hash;
+  for (let i = 0; i < 3; i++) await wait();                // the overview renders on hashchange
+  // which demo was loaded, wherever the event name appears
+  const tagText = (root, sel) => { const t = root.querySelector(sel); return t ? t.textContent : null; };
+  checks.source_overview_h1 = tagText(main(), "h1 .source-tag");
+  checks.source_overview_note = tagText(main(), ".source-note");
+  checks.source_event_bar = tagText(doc.getElementById("event-bar"), ".source-tag");
+  checks.source_print = tagText(main(), ".print-source");
+  checks.source_tag_title = (main().querySelector("h1 .source-tag") || { getAttribute: () => null }).getAttribute("title");
+  await visit(`#/game/${result.games[0].game_ref}`, "first game");
+  checks.source_game_h1 = tagText(main(), "h1 .source-tag");
+  await visit("#/export");
+  checks.source_export = tagText(main(), ".page-head .source-tag");
+  await visit("#/overview");
 
   // 3. every screen
   for (const route of ["#/overview", "#/queue", "#/players", "#/export", "#/method", "#/upload"]) await visit(route);

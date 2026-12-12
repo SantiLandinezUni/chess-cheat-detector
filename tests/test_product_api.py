@@ -99,10 +99,42 @@ def test_game_count_limit(monkeypatch):
 
 
 def test_demo_missing_gives_404_with_instructions(monkeypatch, tmp_path):
+    """Neither the real nor the synthetic demo file: 404 with the scp hint."""
     monkeypatch.setitem(app_module.settings["demo"], "pgn", str(tmp_path / "missing.pgn"))
+    monkeypatch.setitem(app_module.settings["demo"], "synthetic_pgn", str(tmp_path / "missing_synthetic.pgn"))
+    assert client.get("/api/v1/health").json()["demo_available"] is False
     r = client.post("/api/v1/demo")
     assert r.status_code == 404
     assert "scp" in r.json()["detail"]["fetch"]
+
+
+def test_demo_falls_back_to_the_synthetic_event_without_the_real_file(monkeypatch, tmp_path):
+    monkeypatch.setitem(app_module.settings["demo"], "pgn", str(tmp_path / "missing.pgn"))
+    h = client.get("/api/v1/health").json()
+    assert h["demo_available"] is True and h["demo_source"] == "synthetic"
+    r = client.post("/api/v1/demo")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["demo"] == {"source": "synthetic", "label": "Synthetic demo: simulated games, some players simulated "
+                                                            "with engine-like timing, not real players"}
+    assert body["summary"]["games"] == 300 and body["pseudonymised"] is True
+    assert {g["headers"]["event"] for g in body["games"]} == {"Synthetic Demo Event"}
+
+
+def test_demo_uses_the_real_file_when_it_exists(monkeypatch, tmp_path):
+    games = [g for g in read_source(FIXTURE.read_text(encoding="utf-8")) if not g.tags.get("WhiteTitle")]
+    real = tmp_path / "demo_event.pgn"
+    real.write_text(transform(games)[0], encoding="utf-8")
+    monkeypatch.setitem(app_module.settings["demo"], "pgn", str(real))
+    assert client.get("/api/v1/health").json()["demo_source"] == "real"
+    body = client.post("/api/v1/demo").json()
+    assert body["demo"]["source"] == "real" and body["demo"]["label"].startswith("Demo event: real Lichess")
+    assert {g["headers"]["event"] for g in body["games"]} == {"Demo Blitz Event"}
+
+
+def test_uploads_carry_no_demo_field():
+    body = post_file(FIXTURE.read_bytes()).json()
+    assert body["demo"] is None
 
 
 def test_demo_is_always_pseudonymised(monkeypatch, tmp_path):
