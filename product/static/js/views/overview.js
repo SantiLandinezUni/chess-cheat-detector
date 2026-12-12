@@ -30,7 +30,7 @@
     const repeated = r.players.filter((p) => p.repeated).length;
     const range = FPR.dateRange(r);
 
-    main.append(
+    FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {},
           el("h1", {}, FPR.eventName(r)),

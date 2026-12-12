@@ -116,3 +116,11 @@ def test_csv_export(tmp_path):
             assert "Alba" not in text and "Bruno" not in text
         if flagged == "false":
             assert rows[2]["not_scored_reason"] == "No clock times" and rows[2]["risk_score"] == ""
+
+
+def test_views_append_through_the_null_safe_helper():
+    """Native Node.append(null) prints the text "null": DOM children go through el() or FPR.add (FormData is fine)."""
+    for path in JS:
+        code = re.sub(r"^\s*//.*$", "", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+        for m in re.finditer(r"(\w+)\.append\(", code):
+            assert m.group(1) == "form", f"{path.name}: {m.group(0)} (use FPR.add)"

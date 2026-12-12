@@ -93,7 +93,7 @@
     const s = r.summary;
     const flagged = s.tiers_games.high_risk + s.tiers_games.elevated;
     const cols = columns(r).map(([name]) => name);
-    main.append(
+    FPR.add(main,
       el("div", { class: "page-head" },
         el("div", {}, el("h1", {}, "Export"),
           el("p", { class: "sub" }, "Everything is built in this browser from the results in memory: nothing is sent or stored."))),

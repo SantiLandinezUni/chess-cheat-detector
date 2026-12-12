@@ -109,6 +109,7 @@ p { margin: 0; }
 .grid-upload { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
 .card + .card, .card + .grid, .grid + .card, .grid + .grid { margin-top: 20px; }
+.grid > .card, .grid > .card + .card { margin-top: 0; }  /* cards side by side in a grid: tops aligned */
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
 .card-head .hint { color: var(--ink-2); font-size: 0.85rem; }
 @media (max-width: 900px) { .grid-2, .grid-upload { grid-template-columns: minmax(0, 1fr); } }
@@ -186,15 +187,20 @@ select, input[type="search"], input[type="text"] {
 
 /* confidence meter: fill = share, track = lighter step of the same hue */
 .meter { display: flex; align-items: center; gap: 8px; min-width: 120px; }
-.meter-track { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--series-1) 18%, transparent); overflow: hidden; }
-.meter-fill { height: 100%; border-radius: 3px; background: var(--series-1); }
+.meter-track { display: block; flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--series-1) 18%, transparent); overflow: hidden; }
+@media (prefers-color-scheme: dark) { .meter-track { background: color-mix(in srgb, var(--series-1) 26%, transparent); } }
+.meter-fill { display: block; height: 100%; border-radius: 3px; background: var(--series-1); }  /* block: a span ignores width */
 .meter-label { font-size: 0.8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; width: 3.2em; text-align: right; }
 
-/* side chips: which colour a player had */
+/* which pieces a player had */
 .side { display: inline-flex; align-items: center; gap: 6px; }
-.side-chip { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid var(--ink-2); flex: none; }
-.side-chip.w { background: #ffffff; }
-.side-chip.b { background: #2b2b2b; border-color: #2b2b2b; }
+/* "White" / "Black" text pill: which pieces a player had (text, so it never reads as a checkbox) */
+.side-tag { display: inline-block; flex: none; padding: 1px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 650;
+  letter-spacing: 0.02em; line-height: 1.35; white-space: nowrap; border: 1px solid; vertical-align: 0.1em; }
+.side-tag.side-w { background: #ffffff; color: #191919; border-color: #b9bdc3; }
+.side-tag.side-b { background: #2b2b2b; color: #f4f4f4; border-color: #2b2b2b; }
+@media (prefers-color-scheme: dark) { .side-tag.side-b { border-color: #6b6f75; } }
+.player-cell { white-space: nowrap; }
 .player-label { font-weight: 560; }
 .ref { font-family: var(--mono); font-size: 0.86em; color: var(--ink-2); }
 

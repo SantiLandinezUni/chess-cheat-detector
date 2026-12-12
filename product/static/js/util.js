@@ -39,6 +39,12 @@ window.FPR = window.FPR || {};
     }
   }
 
+  /** Append children like el() does: null, undefined and false add nothing (native append would print "null"). */
+  FPR.add = function add(node, ...children) {
+    append(node, children);
+    return node;
+  };
+
   FPR.clear = function clear(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
     return node;
@@ -87,12 +93,17 @@ window.FPR = window.FPR || {};
     return p.player_ref ? `Anonymous ${p.player_ref.slice(0, 6)}` : "Unknown player";
   };
 
+  /** Which pieces a player had: a "White" / "Black" text pill (the same on every screen). */
+  FPR.sideTag = function sideTag(color) {
+    const side = FPR.SIDE[color] || "Unknown side";
+    return FPR.el("span", { class: `side-tag side-${color === "w" ? "w" : "b"}`, title: `Played the ${side.toLowerCase()} pieces` }, side);
+  };
+
   FPR.playerLabel = function playerLabel(p, withSide) {
     const label = FPR.el("span", { class: "player-label", title: p && p.player_ref ? `player_ref ${p.player_ref}` : null },
       FPR.playerText(p));
     if (!withSide || !p) return label;
-    return FPR.el("span", { class: "side" },
-      FPR.el("span", { class: `side-chip ${p.color}`, role: "img", "aria-label": FPR.SIDE[p.color] }), label);
+    return FPR.el("span", { class: "side" }, FPR.sideTag(p.color), label);
   };
 
   /** The player a game is ranked by: the higher score (White on ties; null if neither is scored). */
