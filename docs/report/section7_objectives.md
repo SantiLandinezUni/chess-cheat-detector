@@ -63,21 +63,20 @@ The API ranks games for human review and never closes an account by itself. This
 | E-sports and prize events | Platforms and streamers running cash-prize online events | Live risk during the event and fast screening before prizes are paid |
 | Proctoring and education | Online proctoring providers, chess academies with rated exams | A behavioural signal to combine with camera proctoring |
 
-**Cost from our own cluster runs.** The estimate uses the Slurm accounting of our real jobs, not a guess. The whole project used 1,510.5 core-hours in 91 jobs <!-- source: docs/validation_results/cluster_usage.csv (TOTAL) -->, including test and scaling runs that a product would not repeat. Table 18 keeps only the production steps and divides them by the games they processed.
+**Cost from our own cluster runs.** The estimate uses the Slurm accounting of our real jobs, not a guess. The whole project used 1,510.5 core-hours in 91 jobs <!-- source: docs/validation_results/cluster_usage.csv (TOTAL) -->, including test and scaling runs that a product would not repeat. Table 18 keeps only the successful production runs and divides them by the games they processed.
 
 *Table 18. Compute per million games, by pipeline step (Slurm `sacct`)*
 
 | Step | Core-hours | Games processed | Core-hours per million games |
 |---|---|---|---|
-| Parsing (PGN → Parquet), three full months | 467.7 | 276.9 M | 1.69 |
-| Features (one month, 2026-10) | 35.0 | 95.4 M | 0.37 |
-| Baselines (one month, 2026-08) | 36.3 | 91.9 M | 0.39 |
+| Parsing (PGN → Parquet), three full months, successful runs | 427.8 | 276.9 M | 1.54 |
+| Features and baselines (one month, 2026-10) | 35.0 | 95.4 M | 0.37 |
 | Streaming scorer, full day 2026-10-22 | 32.7 | 3.06 M | 10.70 |
-| **Total** | | | **13.15** |
+| **Total** | | | **12.61** |
 
-<!-- source: docs/validation_results/cluster_usage.csv (parse (full month), features, baselines (per month, feedback 3.3), serving_v2 replay); games: docs/validation_results/data_at_scale_by_month.csv (time_class = all); 3,055,849 games: ~/exports/serving_v2/manifest.json -->
+<!-- source: docs/validation_results/cluster_usage.csv (parse (full month), successful runs only: the failed 2026-10 job is excluded; features; serving_v2 replay); games: docs/validation_results/data_at_scale_by_month.csv (time_class = all); 3,055,849 games: ~/exports/serving_v2/manifest.json -->
 
-Scoring dominates, because the streaming scorer keeps per-game state and handles every move as a message; the batch steps are cheap per game. At an on-demand cloud price of $0.0892 per hour for a 2-vCPU instance (AWS c7i.large, us-east-1; AWS, 2026), one core-hour costs about $0.045. Scoring one million games then costs about **$0.48** in compute, and the full pipeline about **$0.59**. Baselines are refreshed once a month, not per customer, so a customer who only sends its own events pays mainly for the scoring step. Storage of the serving tables is negligible at this volume. The real costs are engineering, support and liability, which we do not price here.
+Scoring dominates, because the streaming scorer keeps per-game state and handles every move as a message; the batch steps are cheap per game. At an on-demand cloud price of $0.0892 per hour for a 2-vCPU instance (AWS c7i.large, us-east-1; AWS, 2026), one core-hour costs about $0.045. Scoring one million games then costs about **$0.48** in compute, and the full pipeline about **$0.56**. Features and baselines are recomputed once a month, not per customer, so a customer who only sends its own events pays mainly for the scoring step. Storage of the serving tables is negligible at this volume. The real costs are engineering, support and liability, which we do not price here.
 
 **Value protected.** The value side only needs the order of magnitude:
 
