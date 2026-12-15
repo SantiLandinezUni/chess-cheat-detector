@@ -52,7 +52,7 @@ A game counts as high risk when a player's score is 1 or more. The score runs fr
 
 ## 16.4 Insights from one full day
 
-The replayed day covers every rated game played on Lichess on 22 October 2026: 3,055,849 games, 6,107,430 player-games by 701,069 players. Six findings stand out.
+The replayed day covers every human, standard rated game with at least one move played on Lichess on 22 October 2026 (correspondence excluded): 3,055,849 games, 6,107,430 player-games by 701,069 players. Six findings stand out.
 
 **Almost every player-game can be scored.** 96.1% received a score (5,870,305). The remaining 237,125 had no feature with enough timed moves, typically because the game was very short, and are shown as "not scored" rather than as zero.
 
